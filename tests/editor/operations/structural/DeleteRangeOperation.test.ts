@@ -62,7 +62,7 @@ describe('DeleteRangeOperation', () => {
 
     expect(
       () => new DeleteRangeOperation(createPosition(root, 0), createPosition(root, 0)),
-    ).toThrow('text-node boundaries');
+    ).toThrow('Range boundaries must be text nodes.');
   });
 
   it('rejects reversed positions', () => {

@@ -97,8 +97,11 @@ export class SelectionManager {
 
     // Prepare both mapped positions before changing state.
     const anchor = mapper(createPosition(this.current.anchor.node, this.current.anchor.offset));
-
     const focus = mapper(createPosition(this.current.focus.node, this.current.focus.offset));
+
+    if (!anchor || !focus) {
+      throw new RangeError('Position mapper returned an invalid selection position.');
+    }
 
     this.assertValid(anchor);
     this.assertValid(focus);

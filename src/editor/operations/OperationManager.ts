@@ -3,11 +3,8 @@ import type { EditorDocument } from '../core/Document.js';
 import type { DocumentPosition } from '../core/DocumentPosition.js';
 import type { CursorManager } from '../cursors/CursorManager.js';
 import type { SelectionManager } from '../selection/SelectionManager.js';
-
 import type { TransactionManager } from '../transactions/TransactionManager.js';
-
 import type { Operation, OperationContext, OperationModification } from './Operation.js';
-
 import type { OperationResult } from './OperationResult.js';
 
 export interface OperationManagerOptions {
@@ -36,20 +33,14 @@ export class OperationManager {
   execute(operation: Operation): OperationResult {
     const startedAt = Date.now();
     const id = `operation-${this.nextId++}`;
+    const context: OperationContext = { id };
 
     let transactionStarted = false;
     let modificationsExecuted = 0;
 
-    let status: OperationResult['status'] = 'failed';
-    let error: Error | undefined;
-
-    const context: OperationContext = { id };
-
     try {
-      // 1. Validate operation structure.
       this.assertValidOperation(operation);
 
-      // 2. Reject prohibited nested operations.
       if (
         this.transactions.hasActiveTransaction() &&
         this.options.allowNestedTransactions === false
@@ -57,7 +48,6 @@ export class OperationManager {
         throw new Error('Executing operations inside an active transaction is disabled.');
       }
 
-      // 3. Validate and prepare before opening a transaction.
       if (operation.validate && !operation.validate(context)) {
         throw new Error('Operation validation failed.');
       }
@@ -68,24 +58,24 @@ export class OperationManager {
 
       this.assertNoOverlaps(modifications);
 
-      // 4. Begin or join transaction.
       this.transactions.begin();
       transactionStarted = true;
 
       operation.beforeExecute?.(context);
 
-      // 5. Execute descending modifications.
       for (const item of modifications) {
+        // Earlier modifications must not invalidate later
+        // modifications in descending document order.
         this.assertValidPosition(item.start);
         this.assertValidPosition(item.end);
 
         item.modification.execute();
-
         modificationsExecuted++;
 
-        // 6. Reconcile logical positions.
         const mapper = item.modification.mapPosition ?? ((position: DocumentPosition) => position);
 
+        // Each manager validates mapped positions before committing
+        // its own logical state.
         this.options.caret?.reconcile(mapper);
         this.options.cursors?.reconcile(mapper);
         this.options.selection?.reconcile(mapper);
@@ -93,46 +83,51 @@ export class OperationManager {
 
       operation.afterExecute?.(context);
 
-      // 7. Validate final result.
       if (operation.validateResult && !operation.validateResult(context)) {
         throw new Error('Operation result validation failed.');
       }
 
-      // 8. Commit.
       this.transactions.commit();
-      status = 'success';
+
+      return this.createResult(id, operation.type, startedAt, modificationsExecuted, 'success');
     } catch (cause) {
-      error = this.toError(cause);
+      const error = this.toError(cause);
 
       if (transactionStarted && this.transactions.hasActiveTransaction()) {
         try {
           this.transactions.rollback();
-          status = 'rolled-back';
-        } catch (rollbackCause) {
-          error = new Error(
-            `Operation failed: ${error.message}. ` +
-              `Rollback failed: ${this.toError(rollbackCause).message}`,
+
+          return this.createResult(
+            id,
+            operation?.type ?? 'unknown',
+            startedAt,
+            modificationsExecuted,
+            'rolled-back',
+            error,
           );
+        } catch (rollbackCause) {
+          const rollbackError = this.toError(rollbackCause);
 
-          status = 'failed';
+          return this.createResult(
+            id,
+            operation?.type ?? 'unknown',
+            startedAt,
+            modificationsExecuted,
+            'failed',
+            new AggregateError([error, rollbackError], 'Operation failed and rollback failed.'),
+          );
         }
-      } else {
-        status = 'failed';
       }
+
+      return this.createResult(
+        id,
+        operation?.type ?? 'unknown',
+        startedAt,
+        modificationsExecuted,
+        'failed',
+        error,
+      );
     }
-
-    const completedAt = Date.now();
-
-    return {
-      completedAt,
-      duration: completedAt - startedAt,
-      error,
-      id,
-      modificationsExecuted,
-      startedAt,
-      status,
-      type: typeof operation?.type === 'string' ? operation.type : 'unknown',
-    };
   }
 
   private assertValidOperation(operation: Operation): void {
@@ -156,17 +151,26 @@ export class OperationManager {
       throw new TypeError('Operation modifications must be an array.');
     }
 
-    const prepared = modifications.map((modification, originalIndex) => {
-      if (!modification || typeof modification.execute !== 'function') {
+    return modifications.map((modification, originalIndex) => {
+      if (
+        !modification ||
+        typeof modification !== 'object' ||
+        typeof modification.execute !== 'function'
+      ) {
         throw new TypeError('Invalid operation modification.');
       }
 
       this.assertValidPosition(modification.from);
       this.assertValidPosition(modification.to);
 
-      const comparison = this.comparePositions(modification.from, modification.to);
+      if (
+        modification.mapPosition !== undefined &&
+        typeof modification.mapPosition !== 'function'
+      ) {
+        throw new TypeError('Invalid position mapper.');
+      }
 
-      if (comparison > 0) {
+      if (this.comparePositions(modification.from, modification.to) > 0) {
         throw new RangeError('Modification start cannot be after its end.');
       }
 
@@ -177,8 +181,6 @@ export class OperationManager {
         start: modification.from,
       };
     });
-
-    return prepared;
   }
 
   private assertValidPosition(position: DocumentPosition): void {
@@ -189,8 +191,7 @@ export class OperationManager {
 
   private comparePositions(left: DocumentPosition, right: DocumentPosition): number {
     const root = this.document.getRoot();
-
-    const ownerDocument = root.nodeType === 9 ? (root as unknown as Document) : root.ownerDocument;
+    const ownerDocument = root.ownerDocument;
 
     if (!ownerDocument) {
       throw new Error('Unable to resolve the document owning the editor root.');
@@ -209,38 +210,27 @@ export class OperationManager {
   }
 
   private rangesOverlap(first: PreparedModification, second: PreparedModification): boolean {
-    const firstZeroWidth = this.comparePositions(first.start, first.end) === 0;
+    const compare = this.comparePositions.bind(this);
 
-    const secondZeroWidth = this.comparePositions(second.start, second.end) === 0;
+    const firstZeroWidth = compare(first.start, first.end) === 0;
 
-    const startsEqual = this.comparePositions(first.start, second.start) === 0;
+    const secondZeroWidth = compare(second.start, second.end) === 0;
 
-    // Two insertions at exactly the same position conflict.
+    const startsEqual = compare(first.start, second.start) === 0;
+
     if (firstZeroWidth && secondZeroWidth && startsEqual) {
       return true;
     }
 
-    const firstEndsBeforeSecond = this.comparePositions(first.end, second.start) <= 0;
-
-    const secondEndsBeforeFirst = this.comparePositions(second.end, first.start) <= 0;
-
-    // A zero-width insertion strictly inside a replacement
-    // is considered an overlap.
-    if (firstZeroWidth || secondZeroWidth) {
-      const firstPointInsideSecond =
-        firstZeroWidth &&
-        this.comparePositions(first.start, second.start) > 0 &&
-        this.comparePositions(first.start, second.end) < 0;
-
-      const secondPointInsideFirst =
-        secondZeroWidth &&
-        this.comparePositions(second.start, first.start) > 0 &&
-        this.comparePositions(second.start, first.end) < 0;
-
-      return firstPointInsideSecond || secondPointInsideFirst;
+    if (firstZeroWidth) {
+      return compare(first.start, second.start) > 0 && compare(first.start, second.end) < 0;
     }
 
-    return !firstEndsBeforeSecond && !secondEndsBeforeFirst;
+    if (secondZeroWidth) {
+      return compare(second.start, first.start) > 0 && compare(second.start, first.end) < 0;
+    }
+
+    return compare(first.start, second.end) < 0 && compare(second.start, first.end) < 0;
   }
 
   private assertNoOverlaps(modifications: readonly PreparedModification[]): void {
@@ -253,21 +243,65 @@ export class OperationManager {
     }
   }
 
-  private toError(cause: unknown): Error {
-    if (cause instanceof Error) {
-      return cause;
-    }
-
-    return new Error(String(cause));
-  }
-
   private sortModifications(modifications: PreparedModification[]): PreparedModification[] {
     return [...modifications].sort((a, b) => {
       const startOrder = this.comparePositions(b.start, a.start);
-      if (startOrder !== 0) return startOrder;
+
+      if (startOrder !== 0) {
+        return startOrder;
+      }
 
       const endOrder = this.comparePositions(b.end, a.end);
-      return endOrder !== 0 ? endOrder : a.originalIndex - b.originalIndex;
+
+      if (endOrder !== 0) {
+        return endOrder;
+      }
+
+      return a.originalIndex - b.originalIndex;
     });
+  }
+
+  private toError(cause: unknown): Error {
+    return cause instanceof Error ? cause : new Error(String(cause));
+  }
+
+  private createResult(
+    id: string,
+    type: string,
+    startedAt: number,
+    modificationsExecuted: number,
+    status: OperationResult['status'],
+    error?: Error,
+  ): OperationResult {
+    const completedAt = Date.now();
+
+    return {
+      completedAt,
+      duration: completedAt - startedAt,
+      error,
+      id,
+      modificationsExecuted,
+      startedAt,
+      status,
+      type,
+    };
+  }
+
+  createFailedResult(
+    id: string,
+    type: string,
+    startedAt: number,
+    error: unknown,
+    modificationsExecuted = 0,
+    status: OperationResult['status'] = 'failed',
+  ): OperationResult {
+    return this.createResult(
+      id,
+      type,
+      startedAt,
+      modificationsExecuted,
+      status,
+      this.toError(error),
+    );
   }
 }

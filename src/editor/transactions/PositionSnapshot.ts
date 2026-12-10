@@ -62,12 +62,20 @@ export function capturePosition(root: Node, position: DocumentPosition): Positio
 }
 
 export function resolvePositionNode(root: Node, path: readonly number[]): Node {
-  if (!Array.isArray(path)) throw new TypeError('Position path must be an array.');
+  if (!root || typeof root !== 'object') {
+    throw new TypeError('Invalid document root.');
+  } else if (!Array.isArray(path)) {
+    throw new TypeError('Position path must be an array.');
+  }
 
   let current = root;
 
-  for (const index of path) {
-    if (!Number.isInteger(index) || index < 0) throw new RangeError('Invalid position path.');
+  for (let i = 0; i < path.length; i++) {
+    const index = path[i];
+
+    if (!Number.isInteger(index) || index < 0) {
+      throw new RangeError('Invalid position path.');
+    }
 
     const child = current.childNodes[index];
     if (!child) throw new Error('Position path does not exist.');
@@ -79,7 +87,15 @@ export function resolvePositionNode(root: Node, path: readonly number[]): Node {
 }
 
 export function restorePosition(root: Node, snapshot: PositionSnapshot): DocumentPosition {
-  if (!snapshot || typeof snapshot !== 'object') throw new TypeError('Invalid position snapshot.');
+  if (!root || typeof root !== 'object') {
+    throw new TypeError('Invalid document root.');
+  } else if (!snapshot || typeof snapshot !== 'object') {
+    throw new TypeError('Invalid position snapshot.');
+  } else if (!Array.isArray(snapshot.path)) {
+    throw new TypeError('Position path must be an array.');
+  } else if (!Number.isInteger(snapshot.offset)) {
+    throw new RangeError('Position offset must be an integer.');
+  }
 
   const node = resolvePositionNode(root, snapshot.path);
   validateOffset(node, snapshot.offset);

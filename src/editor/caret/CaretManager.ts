@@ -2,24 +2,25 @@ import type { EditorDocument } from '../core/Document.js';
 import type { DocumentPosition } from '../core/DocumentPosition.js';
 import { createPosition } from '../core/DocumentPosition.js';
 
-export class CaretManager {
-  private current: DocumentPosition | null;
+export interface SavedCaretPosition {
+  readonly id: string;
+  readonly position: DocumentPosition;
+}
 
+export class CaretManager {
+  private current: DocumentPosition;
   private readonly saved = new Map<string, DocumentPosition>();
 
   constructor(private readonly document: EditorDocument) {
     this.current = createPosition(document.getRoot(), 0);
   }
 
-  get(): DocumentPosition | null {
-    if (!this.current) return null;
-    const { node, offset } = this.current;
-    return { node, offset };
+  get(): DocumentPosition {
+    return createPosition(this.current.node, this.current.offset);
   }
 
   set(position: DocumentPosition): void {
     this.assertValid(position);
-
     this.current = createPosition(position.node, position.offset);
   }
 
@@ -31,8 +32,8 @@ export class CaretManager {
     }
 
     this.assertValid(this.current);
-    const { node, offset } = this.current!;
-    this.saved.set(id, { node, offset });
+
+    this.saved.set(id, this.get());
   }
 
   restore(id: string): void {
@@ -54,24 +55,21 @@ export class CaretManager {
       throw new TypeError('Position mapper must be a function.');
     }
 
-    const current = this.current
-      ? mapper(createPosition(this.current.node, this.current.offset))
-      : null;
+    const current = mapper(this.get());
+    this.assertValid(current);
 
     const saved = new Map<string, DocumentPosition>();
 
     for (const [id, position] of this.saved) {
       const mapped = mapper(createPosition(position.node, position.offset));
+
       this.assertValid(mapped);
 
       saved.set(id, createPosition(mapped.node, mapped.offset));
     }
 
-    if (current) {
-      this.assertValid(current);
-    }
-
-    this.current = current ? createPosition(current.node, current.offset) : null;
+    // Commit only after every position has been successfully mapped.
+    this.current = createPosition(current.node, current.offset);
 
     this.saved.clear();
 
@@ -80,8 +78,8 @@ export class CaretManager {
     }
   }
 
-  clear() {
-    this.current = null;
+  clear(): void {
+    this.current = createPosition(this.document.getRoot(), 0);
   }
 
   hasSaved(id: string): boolean {
@@ -94,6 +92,43 @@ export class CaretManager {
 
   clearSaved(): void {
     this.saved.clear();
+  }
+
+  getSavedPositions(): SavedCaretPosition[] {
+    return Array.from(this.saved.entries()).map(([id, position]) => ({
+      id,
+      position: createPosition(position.node, position.offset),
+    }));
+  }
+
+  restoreSavedPositions(positions: readonly SavedCaretPosition[]): void {
+    if (!Array.isArray(positions)) {
+      throw new TypeError('Saved caret positions must be an array.');
+    }
+
+    const restored = new Map<string, DocumentPosition>();
+
+    for (const item of positions) {
+      if (!item || typeof item.id !== 'string' || item.id.trim().length === 0) {
+        throw new TypeError('Invalid saved caret identifier.');
+      }
+
+      const id = item.id.trim();
+
+      if (restored.has(id)) {
+        throw new Error(`Duplicate saved caret identifier "${id}".`);
+      }
+
+      this.assertValid(item.position);
+
+      restored.set(id, createPosition(item.position.node, item.position.offset));
+    }
+
+    this.saved.clear();
+
+    for (const [id, position] of restored) {
+      this.saved.set(id, position);
+    }
   }
 
   private assertValid(position: DocumentPosition | null): void {

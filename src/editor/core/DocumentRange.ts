@@ -5,6 +5,15 @@ export interface DocumentRange {
   readonly start: DocumentPosition;
   readonly end: DocumentPosition;
 }
+function getTreeRoot(node: Node): Node {
+  let current = node;
+
+  while (current.parentNode) {
+    current = current.parentNode;
+  }
+
+  return current;
+}
 
 export function createDocumentRange(start: DocumentPosition, end: DocumentPosition): DocumentRange {
   if (!start?.node || !end?.node) {
@@ -16,6 +25,10 @@ export function createDocumentRange(start: DocumentPosition, end: DocumentPositi
 
   if (start.node.ownerDocument !== end.node.ownerDocument) {
     throw new TypeError('Range positions must belong to the same document.');
+  }
+
+  if (getTreeRoot(start.node) !== getTreeRoot(end.node)) {
+    throw new TypeError('Range positions must belong to the same DOM tree.');
   }
 
   const document = start.node.ownerDocument;
@@ -31,19 +44,6 @@ export function createDocumentRange(start: DocumentPosition, end: DocumentPositi
 
   if (range.collapsed && (start.node !== end.node || start.offset !== end.offset)) {
     throw new RangeError('Invalid document range.');
-  }
-
-  const startRange = document.createRange();
-  const endRange = document.createRange();
-
-  startRange.setStart(start.node, start.offset);
-  startRange.collapse(true);
-
-  endRange.setStart(end.node, end.offset);
-  endRange.collapse(true);
-
-  if (startRange.compareBoundaryPoints(0, endRange) > 0) {
-    throw new RangeError('Range start cannot be after its end.');
   }
 
   return Object.freeze({

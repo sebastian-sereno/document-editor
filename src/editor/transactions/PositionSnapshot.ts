@@ -70,10 +70,8 @@ export function resolvePositionNode(root: Node, path: readonly number[]): Node {
 
   let current = root;
 
-  for (let i = 0; i < path.length; i++) {
-    const index = path[i];
-
-    if (!Number.isInteger(index) || index < 0) {
+  for (const index of path) {
+    if (!Number.isSafeInteger(index) || index < 0) {
       throw new RangeError('Invalid position path.');
     }
 
@@ -93,7 +91,7 @@ export function restorePosition(root: Node, snapshot: PositionSnapshot): Documen
     throw new TypeError('Invalid position snapshot.');
   } else if (!Array.isArray(snapshot.path)) {
     throw new TypeError('Position path must be an array.');
-  } else if (!Number.isInteger(snapshot.offset)) {
+  } else if (!Number.isSafeInteger(snapshot.offset)) {
     throw new RangeError('Position offset must be an integer.');
   }
 

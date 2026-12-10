@@ -175,14 +175,71 @@ describe('TransactionManager', () => {
     spy.mockRestore();
   });
 
+  it('rolls back when history recording fails', () => {
+    const context = createContext();
+    const history = new HistoryManager(context);
+
+    const manager = new TransactionManager(context, history);
+
+    manager.begin();
+
+    context.root.innerHTML = '<p>Modified</p>';
+
+    vi.spyOn(history, 'record').mockImplementation(() => {
+      throw new Error('History recording failed');
+    });
+
+    expect(() => manager.commit()).toThrow('History recording failed');
+
+    expect(context.root.innerHTML).toBe('<p>Original</p>');
+    expect(manager.hasActiveTransaction()).toBe(false);
+    expect(history.canUndo()).toBe(false);
+  });
+
+  it('clears the entire transaction when nested rollback occurs', () => {
+    const context = createContext();
+    const history = new HistoryManager(context);
+    const manager = new TransactionManager(context, history);
+
+    manager.begin();
+    manager.begin();
+
+    context.root.innerHTML = '<p>Modified</p>';
+
+    manager.rollback();
+
+    expect(context.root.innerHTML).toBe('<p>Original</p>');
+    expect(manager.getDepth()).toBe(0);
+    expect(manager.hasActiveTransaction()).toBe(false);
+    expect(history.canUndo()).toBe(false);
+  });
+
+  it('retains the active transaction when rollback fails', () => {
+    const context = createContext();
+    const history = new HistoryManager(context);
+    const manager = new TransactionManager(context, history);
+
+    manager.begin();
+
+    vi.spyOn(StateSnapshot, 'restoreEditorState').mockImplementation(() => {
+      throw new Error('Restoration failed');
+    });
+
+    expect(() => manager.rollback()).toThrow('Restoration failed');
+
+    expect(manager.hasActiveTransaction()).toBe(true);
+    expect(manager.getDepth()).toBe(1);
+
+    vi.restoreAllMocks();
+  });
+
   describe('TransactionManager integration', () => {
     it('connects the history transaction guard', () => {
-      const { context, history, transactions } = createTransactionFixture();
+      const { history, transactions } = createTransactionFixture();
 
       transactions.begin();
 
       expect(() => history.undo()).toThrow('Cannot navigate history during an active transaction.');
-
       expect(() => history.redo()).toThrow('Cannot navigate history during an active transaction.');
 
       transactions.rollback();

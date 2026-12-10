@@ -16,6 +16,13 @@ export class TransactionManager {
     this.history.setTransactionGuard(() => this.hasActiveTransaction());
   }
 
+  /**
+   * Begins a transaction.
+   *
+   * Nested calls join the existing transaction rather than creating
+   * independent savepoints. Rolling back any nesting level rolls back
+   * the entire transaction.
+   */
   begin(): Transaction {
     if (this.active) {
       this.depth++;

@@ -37,75 +37,84 @@ export function captureDocument(root: Node): DocumentSnapshot {
   });
 }
 
-/**
- * Restores a node using the existing node whenever its type
- * and position in the tree are compatible.
- */
+function namespaceCompatible(target: Node, source: Node): boolean {
+  if ('namespaceURI' in target && 'namespaceURI' in source)
+    return target.namespaceURI === source.namespaceURI;
+  return 'namespaceURI' in target === 'namespaceURI' in source;
+}
+
+function areCompatible(target: Node, source: Node): boolean {
+  return (
+    target.nodeType === source.nodeType &&
+    target.nodeName === source.nodeName &&
+    namespaceCompatible(target, source)
+  );
+}
+
+function restoreAttributes(target: Element, source: Element): void {
+  const sourceAttributes = new Map<string, Attr>();
+
+  for (const attribute of Array.from(source.attributes)) {
+    sourceAttributes.set(`${attribute.namespaceURI ?? ''}:${attribute.localName}`, attribute);
+  }
+
+  for (const attribute of Array.from(target.attributes)) {
+    const key = `${attribute.namespaceURI ?? ''}:${attribute.localName}`;
+
+    if (!sourceAttributes.has(key)) {
+      target.removeAttributeNS(attribute.namespaceURI, attribute.localName);
+    }
+  }
+
+  for (const attribute of sourceAttributes.values()) {
+    target.setAttributeNS(attribute.namespaceURI, attribute.name, attribute.value);
+  }
+}
+
 function restoreNode(target: Node, source: Node): void {
-  if (target.nodeType !== source.nodeType || target.nodeName !== source.nodeName) {
+  if (!areCompatible(target, source)) {
     throw new Error('Cannot restore incompatible DOM nodes.');
   }
 
-  if (target.nodeType === Node.TEXT_NODE || target.nodeType === Node.COMMENT_NODE) {
-    target.nodeValue = source.nodeValue;
-    return;
+  switch (target.nodeType) {
+    case Node.TEXT_NODE:
+    case Node.CDATA_SECTION_NODE:
+    case Node.COMMENT_NODE:
+    case Node.PROCESSING_INSTRUCTION_NODE:
+      target.nodeValue = source.nodeValue;
+      return;
+
+    case Node.ELEMENT_NODE:
+      restoreAttributes(target as Element, source as Element);
+      break;
   }
 
-  if (target.nodeType === Node.ELEMENT_NODE) {
-    const targetElement = target as Element;
-    const sourceElement = source as Element;
-
-    // Restore attributes.
-    for (const attribute of Array.from(targetElement.attributes)) {
-      if (!sourceElement.hasAttribute(attribute.name)) {
-        targetElement.removeAttribute(attribute.name);
-      }
-    }
-
-    for (const attribute of Array.from(sourceElement.attributes)) {
-      targetElement.setAttribute(attribute.name, attribute.value);
-    }
-  }
-
-  // Reconcile child nodes.
   reconcileChildren(target, Array.from(source.childNodes));
+}
+
+function reconcileChildren(parent: Node, sourceChildren: Node[]): void {
+  for (let index = 0; index < sourceChildren.length; index++) {
+    const source = sourceChildren[index]!;
+    const existing = parent.childNodes[index] ?? null;
+
+    if (existing && areCompatible(existing, source)) {
+      restoreNode(existing, source);
+      continue;
+    }
+
+    const replacement = source.cloneNode(true);
+
+    parent.insertBefore(replacement, existing);
+  }
+
+  while (parent.childNodes.length > sourceChildren.length) {
+    parent.removeChild(parent.lastChild!);
+  }
 }
 
 export function restoreDocument(root: Node, snapshot: DocumentSnapshot): void {
   validateRoot(root);
   validateDocumentSnapshot(snapshot);
 
-  reconcileChildren(root, [...snapshot.children]);
-}
-
-function reconcileChildren(parent: Node, sourceChildren: Node[]): void {
-  const existingChildren = Array.from(parent.childNodes);
-
-  for (let i = 0; i < sourceChildren.length; i++) {
-    const source = sourceChildren[i]!;
-    const existing = existingChildren[i];
-
-    if (
-      existing &&
-      existing.nodeType === source.nodeType &&
-      existing.nodeName === source.nodeName
-    ) {
-      restoreNode(existing, source);
-
-      const current = parent.childNodes[i];
-
-      if (current !== existing) {
-        parent.insertBefore(existing, current ?? null);
-      }
-    } else {
-      const replacement = source.cloneNode(true);
-      const current = parent.childNodes[i];
-
-      parent.insertBefore(replacement, current ?? null);
-    }
-  }
-
-  while (parent.childNodes.length > sourceChildren.length) {
-    parent.removeChild(parent.lastChild!);
-  }
+  reconcileChildren(root, Array.from(snapshot.children));
 }

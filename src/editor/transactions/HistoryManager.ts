@@ -16,30 +16,36 @@ export class HistoryManager {
     private readonly context: EditorStateContext,
     private readonly limit = 100,
   ) {
-    if (!Number.isInteger(limit) || limit < 1) {
-      throw new Error('History limit must be a positive integer.');
+    if (!Number.isSafeInteger(limit) || limit < 1) {
+      throw new RangeError('History limit must be a positive safe integer.');
     }
   }
 
   record(before: EditorStateSnapshot, after: EditorStateSnapshot): void {
+    if (!before || typeof before !== 'object') {
+      throw new TypeError('Invalid previous editor state snapshot.');
+    } else if (!after || typeof after !== 'object') {
+      throw new TypeError('Invalid next editor state snapshot.');
+    }
+
     const nextUndoStack = [...this.undoStack, { after, before }];
 
     if (nextUndoStack.length > this.limit) {
       nextUndoStack.shift();
     }
 
+    // Commit both stack changes together.
     this.undoStack = nextUndoStack;
     this.redoStack = [];
   }
 
   undo(): boolean {
     this.assertNoActiveTransaction();
+
     const entry = this.undoStack[this.undoStack.length - 1];
+    if (!entry) return false;
 
-    if (!entry) {
-      return false;
-    }
-
+    // Do not modify history until restoration succeeds.
     restoreEditorState(this.context, entry.before);
 
     this.undoStack.pop();
@@ -50,12 +56,11 @@ export class HistoryManager {
 
   redo(): boolean {
     this.assertNoActiveTransaction();
+
     const entry = this.redoStack[this.redoStack.length - 1];
+    if (!entry) return false;
 
-    if (!entry) {
-      return false;
-    }
-
+    // Do not modify history until restoration succeeds.
     restoreEditorState(this.context, entry.after);
 
     this.redoStack.pop();
@@ -73,6 +78,8 @@ export class HistoryManager {
   }
 
   clear(): void {
+    this.assertNoActiveTransaction();
+
     this.undoStack = [];
     this.redoStack = [];
   }
@@ -90,6 +97,10 @@ export class HistoryManager {
   }
 
   setTransactionGuard(guard: () => boolean): void {
+    if (typeof guard !== 'function') {
+      throw new TypeError('Transaction guard must be a function.');
+    }
+
     this.transactionGuard = guard;
   }
 

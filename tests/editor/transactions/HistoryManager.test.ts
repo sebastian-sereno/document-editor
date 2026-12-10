@@ -1,4 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+import { CaretManager } from '../../../src/editor/caret/CaretManager.js';
+import { EditorDocument } from '../../../src/editor/core/Document.js';
+import { CursorManager } from '../../../src/editor/cursors/CursorManager.js';
 import type {
   EditorStateContext,
   EditorStateSnapshot,
@@ -16,14 +19,15 @@ function createSnapshot(value: string): EditorStateSnapshot {
   };
 }
 
-function createContext(): EditorStateContext {
-  return {
-    caret: {} as never,
-    cursors: {} as never,
-    document: {
-      getRoot: () => document.createElement('div'),
-    } as never,
-  };
+function createContext() {
+  const root = document.createElement('div');
+  root.innerHTML = '<p>Original</p>';
+
+  const documentModel = new EditorDocument(root);
+  const caret = new CaretManager(documentModel);
+  const cursors = new CursorManager(documentModel);
+
+  return { caret, cursors, document: documentModel, root };
 }
 
 describe('HistoryManager', () => {

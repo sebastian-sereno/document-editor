@@ -1,6 +1,6 @@
+export type { SavedCaretPosition } from './caret/CaretManager.js';
 export { CaretManager } from './caret/CaretManager.js';
 export { EditorDocument } from './core/Document.js';
-
 export type { DocumentPosition } from './core/DocumentPosition.js';
 export { createPosition, getNodeLength } from './core/DocumentPosition.js';
 export type { Cursor, CursorSnapshot, PositionMapper } from './cursors/Cursor.js';
@@ -16,6 +16,9 @@ export type {
   OperationResult,
   OperationStatus,
 } from './operations/OperationResult.js';
+export { DeleteTextOperation } from './operations/text/DeleteTextOperation.js';
+export { InsertTextOperation } from './operations/text/InsertTextOperation.js';
+export { ReplaceTextOperation } from './operations/text/ReplaceTextOperation.js';
 export {
   createSelection,
   type Selection,
@@ -33,6 +36,8 @@ export type {
   CursorPositionSnapshot,
   EditorStateContext,
   EditorStateSnapshot,
+  SavedCaretPositionSnapshot,
+  SavedCursorSnapshot,
 } from './transactions/EditorStateSnapshot.js';
 export {
   captureEditorState,

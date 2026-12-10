@@ -53,18 +53,20 @@ export class CursorManager {
       throw new TypeError('Cursor positions must be an array.');
     }
 
-    // Validate every position before changing state.
     const validated = positions.map((position) => {
       this.assertValid(position);
       return this.copyPosition(position);
     });
 
+    let nextId = this.nextId;
+
     const replacement = validated.map((position) => ({
-      id: this.generateId(),
+      id: `cursor-${nextId++}`,
       position,
     }));
 
     this.cursors = replacement;
+    this.nextId = nextId;
   }
 
   save(id: string, overwrite = false): void {
@@ -187,6 +189,78 @@ export class CursorManager {
     for (const [id, snapshot] of updatedSnapshots) {
       this.snapshots.set(id, snapshot);
     }
+  }
+
+  getSavedSnapshots(): Array<{
+    id: string;
+    snapshot: CursorSnapshot;
+  }> {
+    return Array.from(this.snapshots.entries()).map(([id, snapshot]) => ({
+      id,
+      snapshot: {
+        cursors: snapshot.cursors.map((cursor) => ({
+          id: cursor.id,
+          position: createPosition(cursor.position.node, cursor.position.offset),
+        })),
+      },
+    }));
+  }
+
+  restoreSavedSnapshots(
+    snapshots: {
+      id: string;
+      snapshot: CursorSnapshot;
+    }[],
+  ): void {
+    if (!Array.isArray(snapshots)) throw new TypeError('Cursor snapshots must be an array.');
+    const restored = new Map<string, CursorSnapshot>();
+    let highestGeneratedId = this.nextId - 1;
+
+    for (const item of snapshots) {
+      if (!item || typeof item.id !== 'string' || item.id.trim().length === 0)
+        throw new TypeError('Invalid cursor snapshot identifier.');
+      if (restored.has(item.id)) throw new Error(`Duplicate cursor snapshot "${item.id}".`);
+      if (!item.snapshot || !Array.isArray(item.snapshot.cursors))
+        throw new TypeError('Invalid cursor snapshot.');
+
+      const ids = new Set<string>();
+
+      const restoredCursors = item.snapshot.cursors.map((cursor) => {
+        if (!cursor || typeof cursor.id !== 'string' || cursor.id.trim().length === 0)
+          throw new TypeError('Invalid cursor ID in snapshot.');
+        if (ids.has(cursor.id)) throw new Error(`Duplicate cursor ID "${cursor.id}".`);
+
+        ids.add(cursor.id);
+        const match = /^cursor-(\d+)$/.exec(cursor.id);
+
+        if (match) {
+          const numericId = Number(match[1]);
+
+          if (Number.isSafeInteger(numericId)) {
+            highestGeneratedId = Math.max(highestGeneratedId, numericId);
+          }
+        }
+
+        this.assertValid(cursor.position);
+
+        return {
+          id: cursor.id,
+          position: createPosition(cursor.position.node, cursor.position.offset),
+        };
+      });
+
+      restored.set(item.id, {
+        cursors: restoredCursors,
+      });
+    }
+
+    this.snapshots.clear();
+
+    for (const [id, snapshot] of restored) {
+      this.snapshots.set(id, snapshot);
+    }
+
+    this.nextId = highestGeneratedId + 1;
   }
 
   private mapPosition(position: DocumentPosition, mapper: PositionMapper): DocumentPosition {

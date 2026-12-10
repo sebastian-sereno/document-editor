@@ -1,5 +1,13 @@
 import type { DocumentPosition } from '../core/DocumentPosition.js';
 
+/**
+ * A modification applied to an editor document.
+ *
+ * The from/to positions refer to the document state
+ * before the operation begins.
+ *
+ * Modifications are executed in descending document order.
+ */
 export interface OperationModification {
   readonly from: DocumentPosition;
   readonly to: DocumentPosition;

@@ -329,10 +329,20 @@ describe('CursorManager', () => {
 
     it('advances generated IDs after restoration', () => {
       const position = createPosition(textNode, 2);
-
       cursors.restoreAll([{ id: 'cursor-25', position }]);
 
       expect(cursors.add(position)).toBe('cursor-26');
     });
+  });
+
+  it('updates generated cursor IDs after restoring snapshots', () => {
+    const cursor = { id: 'cursor-20', position: createPosition(textNode, 2) };
+
+    cursors.restoreSavedSnapshots([{ id: 'snapshot-1', snapshot: { cursors: [cursor] } }]);
+    cursors.restore('snapshot-1');
+
+    const nextId = cursors.add(createPosition(textNode, 3));
+
+    expect(nextId).toBe('cursor-21');
   });
 });

@@ -22,12 +22,13 @@ export class HistoryManager {
   }
 
   record(before: EditorStateSnapshot, after: EditorStateSnapshot): void {
-    this.undoStack.push({ after, before });
+    const nextUndoStack = [...this.undoStack, { after, before }];
 
-    if (this.undoStack.length > this.limit) {
-      this.undoStack.shift();
+    if (nextUndoStack.length > this.limit) {
+      nextUndoStack.shift();
     }
 
+    this.undoStack = nextUndoStack;
     this.redoStack = [];
   }
 
@@ -74,6 +75,10 @@ export class HistoryManager {
   clear(): void {
     this.undoStack = [];
     this.redoStack = [];
+  }
+
+  getLimit(): number {
+    return this.limit;
   }
 
   getUndoCount(): number {

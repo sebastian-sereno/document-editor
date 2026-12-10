@@ -1,26 +1,19 @@
-import { describe, expect, it } from 'vitest';
-import * as StateSnapshot from '../../../src/editor/transactions/EditorStateSnapshot.js';
+import { describe, expect, it, vi } from 'vitest';
+import { CaretManager } from '../../../src/editor/caret/CaretManager.js';
+import { EditorDocument } from '../../../src/editor/core/Document.js';
+import { CursorManager } from '../../../src/editor/cursors/CursorManager.js';
 import { HistoryManager } from '../../../src/editor/transactions/HistoryManager.js';
 import { TransactionManager } from '../../../src/editor/transactions/TransactionManager.js';
 
 function createContext() {
   const root = document.createElement('div');
-  root.innerHTML = '<p>Hello</p>';
+  root.innerHTML = '<p>Original</p>';
 
-  return {
-    caret: {
-      clear: () => {},
-      get: () => null,
-      set: () => {},
-    } as never,
-    cursors: {
-      getAll: () => [],
-      restoreAll: () => {},
-    } as never,
-    document: {
-      getRoot: () => root,
-    } as never,
-  };
+  const documentModel = new EditorDocument(root);
+  const caret = new CaretManager(documentModel);
+  const cursors = new CursorManager(documentModel);
+
+  return { caret, cursors, document: documentModel, root };
 }
 
 describe('History transaction safety', () => {

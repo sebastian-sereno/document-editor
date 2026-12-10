@@ -10,24 +10,11 @@ function createContext() {
   const root = document.createElement('div');
   root.innerHTML = '<p>Original</p>';
 
-  return {
-    caret: {
-      clear: vi.fn(),
-      get: () => null,
-      set: vi.fn(),
-    } as never,
+  const documentModel = new EditorDocument(root);
+  const caret = new CaretManager(documentModel);
+  const cursors = new CursorManager(documentModel);
 
-    cursors: {
-      getAll: () => [],
-      restoreAll: vi.fn(),
-      setAll: vi.fn(),
-    } as never,
-    document: {
-      getRoot: () => root,
-    } as never,
-
-    root,
-  };
+  return { caret, cursors, document: documentModel, root };
 }
 
 function createTransactionFixture() {
@@ -49,6 +36,8 @@ function createTransactionFixture() {
 describe('TransactionManager', () => {
   it('begins a transaction', () => {
     const context = createContext();
+    (context.caret as CaretManager).clear();
+
     const history = new HistoryManager(context);
 
     const manager = new TransactionManager(context, history);

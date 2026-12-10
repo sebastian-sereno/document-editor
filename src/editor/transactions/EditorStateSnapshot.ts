@@ -1,23 +1,17 @@
 import type { CaretManager } from '../caret/CaretManager.js';
 import type { EditorDocument } from '../core/Document.js';
 import type { DocumentPosition } from '../core/DocumentPosition.js';
+import { replaceChildren } from '../core/replaceChildren.js';
 import type { Cursor } from '../cursors/Cursor.js';
 import type { CursorManager } from '../cursors/CursorManager.js';
 import type { SelectionManager } from '../selection/SelectionManager.js';
 import type { DocumentSnapshot } from './DocumentSnapshot.js';
-import { captureDocument } from './DocumentSnapshot.js';
+import { captureDocument, restoreDocument, validateDocumentSnapshot } from './DocumentSnapshot.js';
 import { capturePosition, type PositionSnapshot, restorePosition } from './PositionSnapshot.js';
 
 export interface CursorPositionSnapshot {
   readonly id: string;
   readonly position: PositionSnapshot;
-}
-
-export interface EditorStateSnapshot {
-  readonly document: DocumentSnapshot;
-  readonly caret: PositionSnapshot | null;
-  readonly cursors: readonly CursorPositionSnapshot[];
-  readonly selection?: SelectionPositionSnapshot | null;
 }
 
 export interface EditorStateContext {
@@ -27,31 +21,70 @@ export interface EditorStateContext {
   readonly selection?: SelectionManager;
 }
 
-export interface SelectionPositionSnapshot {
+export interface SelectionSnapshot {
   readonly anchor: PositionSnapshot;
   readonly focus: PositionSnapshot;
 }
 
+export interface EditorStateSnapshot {
+  readonly document: DocumentSnapshot;
+  readonly caret: PositionSnapshot;
+  readonly cursors: readonly CursorPositionSnapshot[];
+
+  readonly savedCaretPositions?: readonly SavedCaretPositionSnapshot[];
+  readonly savedCursorSnapshots?: readonly SavedCursorSnapshot[];
+
+  readonly selection?: SelectionSnapshot | null;
+}
+
+export interface SavedCaretPositionSnapshot {
+  readonly id: string;
+  readonly position: PositionSnapshot;
+}
+
+export interface SavedCursorSnapshot {
+  readonly id: string;
+  readonly cursors: readonly CursorPositionSnapshot[];
+}
+
 export function captureEditorState(context: EditorStateContext): EditorStateSnapshot {
   const root = context.document.getRoot();
+
   const caret = context.caret.get();
+  const cursors = context.cursors.getAll();
+  const savedCaretPositions = context.caret.getSavedPositions();
+  const savedCursorSnapshots = context.cursors.getSavedSnapshots();
+  const selection = context.selection?.get();
 
   return {
-    caret: caret ? capturePosition(root, caret) : null,
+    caret: capturePosition(root, caret),
 
-    cursors: context.cursors.getAll().map((cursor) => ({
-      id: cursor.id,
-      position: capturePosition(root, cursor.position),
+    cursors: cursors.map(({ id, position }) => ({
+      id,
+      position: capturePosition(root, position),
     })),
 
     document: captureDocument(root),
 
+    savedCaretPositions: savedCaretPositions.map(({ id, position }) => ({
+      id,
+      position: capturePosition(root, position),
+    })),
+
+    savedCursorSnapshots: savedCursorSnapshots.map(({ id, snapshot }) => ({
+      cursors: snapshot.cursors.map(({ id, position }) => ({
+        id,
+        position: capturePosition(root, position),
+      })),
+      id,
+    })),
+
     ...(context.selection
       ? {
-          selection: context.selection.get()
+          selection: selection
             ? {
-                anchor: capturePosition(root, context.selection.get()!.anchor),
-                focus: capturePosition(root, context.selection.get()!.focus),
+                anchor: capturePosition(root, selection.anchor),
+                focus: capturePosition(root, selection.focus),
               }
             : null,
         }
@@ -60,19 +93,13 @@ export function captureEditorState(context: EditorStateContext): EditorStateSnap
 }
 
 function createStagedRoot(root: Node, snapshot: DocumentSnapshot): Node {
-  if (!snapshot || !Array.isArray(snapshot.children)) {
-    throw new TypeError('Invalid document snapshot.');
-  }
+  validateDocumentSnapshot(snapshot);
 
   const stagedRoot = root.cloneNode(false);
 
-  for (const child of snapshot.children) {
-    if (!child || typeof child.cloneNode !== 'function') {
-      throw new TypeError('Invalid document snapshot child.');
-    }
+  const stagedChildren = snapshot.children.map((child) => child.cloneNode(true));
 
-    stagedRoot.appendChild(child.cloneNode(true));
-  }
+  replaceChildren(stagedRoot, stagedChildren);
 
   return stagedRoot;
 }
@@ -81,6 +108,14 @@ export function restoreEditorState(
   context: EditorStateContext,
   snapshot: EditorStateSnapshot,
 ): void {
+  if (!snapshot || typeof snapshot !== 'object') {
+    throw new TypeError('Invalid editor state snapshot.');
+  }
+
+  if (!context || !context.document || !context.caret || !context.cursors) {
+    throw new TypeError('Invalid editor state context.');
+  }
+
   const root = context.document.getRoot();
 
   // Stage the complete document independently.
@@ -91,8 +126,11 @@ export function restoreEditorState(
   }
 
   // Resolve and validate the caret.
-  const stagedCaret: DocumentPosition | null =
-    snapshot.caret !== null ? restorePosition(stagedRoot, snapshot.caret) : null;
+  if (snapshot.caret === undefined) {
+    throw new TypeError('Invalid caret snapshot.');
+  }
+
+  const stagedCaret = restorePosition(stagedRoot, snapshot.caret);
 
   // Resolve and validate every cursor.
   const stagedCursors: Cursor[] = snapshot.cursors.map((cursor) => {
@@ -118,6 +156,26 @@ export function restoreEditorState(
   const liveCaretSnapshot = snapshot.caret;
   const liveCursorSnapshots = snapshot.cursors;
 
+  const savedCaretPositions = snapshot.savedCaretPositions ?? [];
+  const savedCursorSnapshots = snapshot.savedCursorSnapshots ?? [];
+
+  assertUniqueIds(savedCaretPositions, 'saved caret');
+  assertUniqueIds(savedCursorSnapshots, 'saved cursor snapshot');
+
+  for (const item of savedCursorSnapshots) {
+    if (!item || !Array.isArray(item.cursors)) {
+      throw new TypeError('Invalid saved cursor snapshot.');
+    }
+
+    assertUniqueIds(item.cursors, 'saved cursor');
+
+    for (const cursor of item.cursors) {
+      if (!cursor.position) {
+        throw new TypeError('Invalid saved cursor position.');
+      }
+    }
+  }
+
   const restoredSelection = snapshot.selection
     ? {
         anchor: restorePosition(stagedRoot, snapshot.selection.anchor),
@@ -125,8 +183,46 @@ export function restoreEditorState(
       }
     : null;
 
-  // Commit the document.
-  root.replaceChildren(...Array.from(stagedRoot.childNodes));
+  const stagedSavedCaretPositions = savedCaretPositions.map((item) => ({
+    id: item.id,
+    position: restorePosition(stagedRoot, item.position),
+  }));
+
+  const stagedSavedCursorSnapshots = savedCursorSnapshots.map((item) => ({
+    id: item.id,
+    snapshot: {
+      cursors: item.cursors.map((cursor) => ({
+        id: cursor.id,
+        position: restorePosition(stagedRoot, cursor.position),
+      })),
+    },
+  }));
+
+  // Serialize all staged positions before moving the staged children.
+  const selectionPositionSnapshots = restoredSelection
+    ? {
+        anchor: capturePosition(stagedRoot, restoredSelection.anchor),
+        focus: capturePosition(stagedRoot, restoredSelection.focus),
+      }
+    : null;
+
+  const savedCaretPositionSnapshots = stagedSavedCaretPositions.map(({ id, position }) => ({
+    id,
+    position: capturePosition(stagedRoot, position),
+  }));
+
+  const savedCursorPositionSnapshots = stagedSavedCursorSnapshots.map(({ id, snapshot }) => ({
+    id,
+    snapshot: {
+      cursors: snapshot.cursors.map(({ id, position }) => ({
+        id,
+        position: capturePosition(stagedRoot, position),
+      })),
+    },
+  }));
+
+  // Commit the document while preserving existing compatible nodes.
+  restoreDocument(root, snapshot.document);
 
   // Resolve positions against the committed document.
   const liveCaret = liveCaretSnapshot ? restorePosition(root, liveCaretSnapshot) : null;
@@ -135,6 +231,17 @@ export function restoreEditorState(
     id: cursor.id,
     position: restorePosition(root, cursor.position),
   }));
+
+  if (context.selection) {
+    if (selectionPositionSnapshots) {
+      context.selection.set(
+        restorePosition(root, selectionPositionSnapshots.anchor),
+        restorePosition(root, selectionPositionSnapshots.focus),
+      );
+    } else {
+      context.selection.clear();
+    }
+  }
 
   // Restore logical editing state.
   if (liveCaret) {
@@ -145,12 +252,44 @@ export function restoreEditorState(
 
   context.cursors.restoreAll(liveCursors);
 
-  if (context.selection) {
-    if (snapshot.selection) {
-      context.selection.set(
-        restorePosition(root, snapshot.selection.anchor),
-        restorePosition(root, snapshot.selection.focus),
-      );
-    } else context.selection.clear();
+  context.caret.restoreSavedPositions(
+    savedCaretPositionSnapshots.map(({ id, position }) => ({
+      id,
+      position: restorePosition(root, position),
+    })),
+  );
+
+  context.cursors.restoreSavedSnapshots(
+    savedCursorPositionSnapshots.map(({ id, snapshot }) => ({
+      id,
+      snapshot: {
+        cursors: snapshot.cursors.map(({ id, position }) => ({
+          id,
+          position: restorePosition(root, position),
+        })),
+      },
+    })),
+  );
+}
+
+function assertUniqueIds(items: readonly { readonly id: string }[], description: string): void {
+  if (!Array.isArray(items)) {
+    throw new TypeError(`Invalid ${description} collection.`);
+  }
+
+  const ids = new Set<string>();
+
+  for (const item of items) {
+    if (!item || typeof item.id !== 'string' || item.id.trim().length === 0) {
+      throw new TypeError(`Invalid ${description} identifier.`);
+    }
+
+    const id = item.id.trim();
+
+    if (ids.has(id)) {
+      throw new Error(`Duplicate ${description} identifier "${id}".`);
+    }
+
+    ids.add(id);
   }
 }

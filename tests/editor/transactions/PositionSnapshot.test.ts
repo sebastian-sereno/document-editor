@@ -122,4 +122,50 @@ describe('PositionSnapshot', () => {
     root.appendChild(comment);
     expect(() => restorePosition(root, { offset: 10, path: [0] })).toThrow();
   });
+
+  it('rejects a missing snapshot', () => {
+    const root = document.createElement('div');
+
+    expect(() => restorePosition(root, null as never)).toThrow('Invalid position snapshot.');
+  });
+
+  it('rejects a missing path', () => {
+    const root = document.createElement('div');
+
+    expect(() =>
+      restorePosition(root, {
+        offset: 0,
+      } as never),
+    ).toThrow('Position path must be an array.');
+  });
+
+  it('rejects a non-integer offset', () => {
+    const root = document.createElement('div');
+
+    expect(() =>
+      restorePosition(root, {
+        offset: 1.5,
+        path: [],
+      }),
+    ).toThrow('Position offset must be an integer.');
+  });
+
+  it('rejects sparse position paths', () => {
+    const root = document.createElement('div');
+    const path = new Array(1);
+
+    expect(() => resolvePositionNode(root, path)).toThrow('Invalid position path.');
+  });
+
+  it('rejects negative path indexes', () => {
+    const root = document.createElement('div');
+
+    expect(() => resolvePositionNode(root, [-1])).toThrow('Invalid position path.');
+  });
+
+  it('resolves an empty path to the document root', () => {
+    const root = document.createElement('div');
+
+    expect(resolvePositionNode(root, [])).toBe(root);
+  });
 });

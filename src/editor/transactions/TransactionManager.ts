@@ -41,6 +41,10 @@ export class TransactionManager {
       return;
     }
 
+    if (this.depth !== 1) {
+      throw new Error('Invalid transaction depth.');
+    }
+
     try {
       const after = captureEditorState(this.context);
 
@@ -49,9 +53,21 @@ export class TransactionManager {
       transaction.status = 'committed';
       this.active = null;
       this.depth = 0;
-    } catch (error) {
-      this.rollbackActive();
-      throw error;
+    } catch (commitCause) {
+      const commitError = this.toError(commitCause);
+
+      try {
+        this.rollbackActive();
+      } catch (rollbackCause) {
+        const rollbackError = this.toError(rollbackCause);
+
+        throw new AggregateError(
+          [commitError, rollbackError],
+          `Transaction commit failed and rollback also failed: ${commitError.message}; ${rollbackError.message}`,
+        );
+      }
+
+      throw commitError;
     }
   }
 
@@ -94,5 +110,9 @@ export class TransactionManager {
 
   getActiveTransaction(): Transaction | null {
     return this.active;
+  }
+
+  private toError(cause: unknown): Error {
+    return cause instanceof Error ? cause : new Error(String(cause));
   }
 }

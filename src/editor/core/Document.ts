@@ -1,4 +1,4 @@
-import type { DocumentPosition } from './DocumentPosition.js';
+import { type DocumentPosition, getNodeLength } from './DocumentPosition.js';
 
 export class EditorDocument {
   constructor(public readonly root: HTMLElement) {}
@@ -8,20 +8,21 @@ export class EditorDocument {
   }
 
   validatePosition(position: DocumentPosition): boolean {
+    if (!position || typeof position !== 'object') return false;
     const { node, offset } = position;
 
-    if (!this.contains(node)) {
+    if (!node || typeof node !== 'object' || typeof node.nodeType !== 'number') {
       return false;
     }
 
-    if (!Number.isInteger(offset) || offset < 0) {
+    if (!Number.isInteger(offset) || offset < 0) return false;
+
+    try {
+      if (!this.contains(node)) return false;
+      return offset <= getNodeLength(node);
+    } catch {
       return false;
     }
-
-    const length =
-      node.nodeType === Node.TEXT_NODE ? (node.textContent?.length ?? 0) : node.childNodes.length;
-
-    return offset <= length;
   }
 
   getRoot(): HTMLElement {

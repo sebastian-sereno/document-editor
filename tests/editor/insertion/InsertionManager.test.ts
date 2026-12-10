@@ -147,8 +147,9 @@ describe('InsertionManager', () => {
 
     it('returns null when there are no active cursors', () => {
       const { insertion } = setup();
+      const result = insertion.insertTextAtCursors('X');
 
-      expect(insertion.insertTextAtCursors('X')).toBeNull();
+      expect(result.status).toBe('failed');
     });
 
     it('rejects duplicate cursor positions without modifying text', () => {
@@ -159,7 +160,7 @@ describe('InsertionManager', () => {
 
       const result = insertion.insertTextAtCursors('X');
 
-      expect(result?.status).toBe('failed');
+      expect(result.status).toBe('failed');
       expect(text.data).toBe('Hello world');
     });
 
@@ -226,7 +227,9 @@ describe('InsertionManager', () => {
 
       cursors.add(createPosition(text, 0));
 
-      expect(() => insertion.insertTextAtCursors('')).toThrow();
+      const result = insertion.insertTextAtCursors('');
+
+      expect(result.status).toBe('failed');
       expect(text.data).toBe('Hello world');
     });
   });

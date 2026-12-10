@@ -59,38 +59,53 @@ export class InsertionManager {
     private readonly cursors: CursorManager,
   ) {}
 
+  private createFailure(error: unknown): OperationResult {
+    const startedAt = Date.now();
+    const id = `operation-failed-${startedAt.toString(16).slice(-8)}`;
+
+    return this.operations.createFailedResult(id, 'insertion', startedAt, error);
+  }
+
   insertText(text: string): OperationResult {
     return this.insertTextAt(this.caret.get(), text);
   }
 
   insertTextAt(position: DocumentPosition, text: string): OperationResult {
     try {
-      const operation = new InsertTextOperation(position, text);
-
-      return this.operations.execute(operation);
+      return this.operations.execute(new InsertTextOperation(position, text));
     } catch (error) {
-      const date = Date.now();
-      const id = `operation-failed-${date.toString(16).slice(-8)}`;
-      return this.operations.createFailedResult(id, 'unknown', date, error);
+      return this.createFailure(error);
     }
   }
 
-  insertTextAtCursors(text: string): OperationResult | null {
-    this.assertValidText(text);
+  insertTextAtCursors(text: string): OperationResult {
+    try {
+      this.assertValidText(text);
 
-    const cursors = this.cursors.getAll();
-    if (cursors.length === 0) return null;
+      const cursors = this.cursors.getAll();
 
-    const positions = cursors.map((cursor) => cursor.position);
-    return this.operations.execute(new MultipleInsertTextOperation(positions, text));
+      if (cursors.length === 0) {
+        return this.createFailure(new Error('No active cursors available for insertion.'));
+      }
+
+      const positions = cursors.map((cursor) => cursor.position);
+
+      return this.operations.execute(new MultipleInsertTextOperation(positions, text));
+    } catch (error) {
+      return this.createFailure(error);
+    }
+  }
+
+  insertNodeAt(position: DocumentPosition, node: Node): OperationResult {
+    try {
+      return this.operations.execute(new InsertNodeOperation(position, node));
+    } catch (error) {
+      return this.createFailure(error);
+    }
   }
 
   insertNode(node: Node): OperationResult {
     return this.insertNodeAt(this.caret.get(), node);
-  }
-
-  insertNodeAt(position: DocumentPosition, node: Node): OperationResult {
-    return this.operations.execute(new InsertNodeOperation(position, node));
   }
 
   private assertValidText(text: string): void {

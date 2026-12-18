@@ -96,8 +96,16 @@ export class SelectionManager {
     }
 
     // Prepare both mapped positions before changing state.
-    const anchor = mapper(createPosition(this.current.anchor.node, this.current.anchor.offset));
-    const focus = mapper(createPosition(this.current.focus.node, this.current.focus.offset));
+    // Do not validate pre-mutation offsets against the already-mutated DOM.
+    // The mapper must get the opportunity to translate stale coordinates first.
+    const anchor = mapper({
+      node: this.current.anchor.node,
+      offset: this.current.anchor.offset,
+    });
+    const focus = mapper({
+      node: this.current.focus.node,
+      offset: this.current.focus.offset,
+    });
 
     if (!anchor || !focus) {
       throw new RangeError('Position mapper returned an invalid selection position.');

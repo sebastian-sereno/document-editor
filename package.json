@@ -57,11 +57,14 @@
   },
   "scripts": {
     "build": "tsc",
+    "example:build": "vite build --config example/vite.config.ts",
+    "example:dev": "vite --config example/vite.config.ts",
     "prepublishOnly": "npm run typecheck && npm test && npm run build",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "typecheck:example": "tsc --noEmit -p example/tsconfig.json"
   },
   "type": "module",
   "types": "./dist/index.d.ts",

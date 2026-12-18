@@ -1,0 +1,11 @@
+{
+  "compilerOptions": {
+    "declaration": false,
+    "noEmit": true,
+    "outDir": "../dist-example",
+    "rootDir": ".."
+  },
+  "exclude": ["../node_modules", "../dist", "../dist-example", "../tests"],
+  "extends": "../tsconfig.json",
+  "include": ["../src/**/*.ts", "./src/**/*.ts"]
+}

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f7f8fa" />
+    <meta name="description" content="Interactive browser demo for the TypeScript DOM Editing Engine." />
+    <title>Document Editor — Engine Demo</title>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="Document Editor home">
+          <span class="brand-mark">D</span>
+          <span>Document Editor</span>
+          <span class="brand-tag">ENGINE DEMO</span>
+        </a>
+        <div class="topbar-meta">
+          <span class="save-indicator"><span class="save-dot"></span> Local document</span>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <section class="intro">
+          <p class="eyebrow">PHASE 5 · STRUCTURAL EDITING</p>
+          <h1>A document editor, powered by the engine.</h1>
+          <p class="intro-copy">Try typing, selecting text, pasting, deleting, and undoing changes. Every edit is routed through the editor's operation and transaction managers.</p>
+        </section>
+
+        <section class="editor-card" aria-label="Document editor demo">
+          <div class="document-header">
+            <div>
+              <p class="document-kicker">UNTITLED DOCUMENT</p>
+              <h2>Project notes</h2>
+            </div>
+            <span class="document-badge"><span class="live-dot"></span> Editing</span>
+          </div>
+
+          <div class="toolbar" role="toolbar" aria-label="Document actions">
+            <div class="toolbar-group">
+              <button class="tool-button" id="undo-button" type="button" title="Undo (Ctrl/⌘ + Z)" aria-label="Undo">↶ <span>Undo</span></button>
+              <button class="tool-button" id="redo-button" type="button" title="Redo (Ctrl/⌘ + Shift + Z)" aria-label="Redo">↷ <span>Redo</span></button>
+            </div>
+            <span class="toolbar-divider" aria-hidden="true"></span>
+            <div class="toolbar-group">
+              <button class="tool-button" id="insert-callout-button" type="button" title="Insert a sample block">＋ <span>Insert callout</span></button>
+              <button class="tool-button" id="insert-emoji-button" type="button" title="Insert a multi-code-unit character">☺ <span>Insert emoji</span></button>
+            </div>
+            <div class="toolbar-spacer"></div>
+            <button class="tool-button danger-button" id="reset-button" type="button" title="Restore the sample document">Reset</button>
+          </div>
+
+          <div
+            id="editor"
+            class="document-surface"
+            contenteditable="true"
+            role="textbox"
+            aria-label="Document contents"
+            aria-multiline="true"
+            spellcheck="true"
+          ></div>
+
+          <footer class="editor-footer">
+            <span id="status-message" role="status" aria-live="polite">Ready · Changes are kept in this page session</span>
+            <span class="keyboard-hint">Tip: select text and press Backspace</span>
+          </footer>
+        </section>
+
+        <section class="capabilities" aria-label="Demonstrated capabilities">
+          <div class="capability"><span class="capability-icon">↶</span><div><strong>Transactional history</strong><span>Undo and redo committed edits</span></div></div>
+          <div class="capability"><span class="capability-icon">⌁</span><div><strong>Structural insertion</strong><span>Insert text, nodes, and sanitized HTML</span></div></div>
+          <div class="capability"><span class="capability-icon">⌘</span><div><strong>Position tracking</strong><span>Keep caret and selection in sync</span></div></div>
+        </section>
+
+        <p class="footnote">This is an integration playground, not a production-ready rich-text UI. Formatting controls will be introduced in Phase 6.</p>
+      </main>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

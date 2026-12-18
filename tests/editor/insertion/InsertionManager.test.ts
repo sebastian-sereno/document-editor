@@ -64,6 +64,14 @@ describe('InsertionManager', () => {
       expect(text.data).toBe('Hello beautiful world');
     });
 
+    it('inserts text at an element child boundary', () => {
+      const { root, insertion } = setup();
+      const result = insertion.insertTextAt(createPosition(root, 0), 'Hello');
+      expect(result.status).toBe('success');
+      expect(root.textContent).toBe('HelloHello world');
+      expect(root.firstChild?.nodeType).toBe(Node.TEXT_NODE);
+    });
+
     it('inserts text at an explicit position', () => {
       const { text, insertion } = setup();
 
@@ -145,7 +153,7 @@ describe('InsertionManager', () => {
       expect(text.data).toBe('!Hello! world!');
     });
 
-    it('returns null when there are no active cursors', () => {
+    it('returns a failure result when there are no active cursors', () => {
       const { insertion } = setup();
       const result = insertion.insertTextAtCursors('X');
 
@@ -244,7 +252,24 @@ describe('InsertionManager', () => {
       const result = insertion.insertNodeAt(createPosition(root, 0), node);
 
       expect(result.status).toBe('success');
-      expect(root.firstChild).toBe(node);
+      expect(root.firstChild).not.toBe(node);
+      expect(root.firstChild?.isEqualNode(node)).toBe(true);
+    });
+
+    it('inserts a node into a text node without losing text', () => {
+      const { root, text, insertion } = setup();
+      const node = document.createElement('span');
+
+      node.textContent = 'there';
+
+      const result = insertion.insertNodeAt(createPosition(text, 5), node);
+
+      expect(result.status).toBe('success');
+      expect(root.textContent).toBe('Hellothere world');
+      expect(root.childNodes).toHaveLength(3);
+      expect(root.childNodes[0]?.textContent).toBe('Hello');
+      expect(root.childNodes[1]).toMatchObject({ nodeName: 'SPAN' });
+      expect(root.childNodes[2]?.textContent).toBe(' world');
     });
 
     it('inserts a node at the end of a container', () => {
@@ -254,16 +279,71 @@ describe('InsertionManager', () => {
       const result = insertion.insertNodeAt(createPosition(root, root.childNodes.length), node);
 
       expect(result.status).toBe('success');
-      expect(root.lastChild).toBe(node);
+      expect(root.lastChild).not.toBe(node);
+      expect(root.lastChild?.isEqualNode(node)).toBe(true);
     });
 
-    it('rejects insertion of an already attached node', () => {
+    it('clones an already attached node by default', () => {
       const { root, insertion, text } = setup();
 
       const result = insertion.insertNodeAt(createPosition(root, 0), text);
 
-      expect(result.status).toBe('failed');
+      expect(result.status).toBe('success');
+      expect(root.firstChild).not.toBe(text);
+      expect(root.childNodes[1]).toBe(text);
+      expect(root.childNodes[1]?.textContent).toBe('Hello world');
+    });
+
+    it('moves a node when explicitly requested', () => {
+      const { root, insertion, text } = setup();
+      const result = insertion.insertNodeAt(createPosition(root, 0), text, { mode: 'move' });
+      expect(result.status).toBe('success');
       expect(root.firstChild).toBe(text);
+    });
+
+    it('inserts every child of a DocumentFragment in order', () => {
+      const { root, insertion } = setup();
+      const fragment = document.createDocumentFragment();
+      const first = document.createElement('b');
+      const second = document.createElement('i');
+      fragment.append(first, second);
+
+      const result = insertion.insertNodeAt(createPosition(root, 0), fragment);
+      expect(result.status).toBe('success');
+      expect(root.childNodes[0]?.nodeName).toBe('B');
+      expect(root.childNodes[1]?.nodeName).toBe('I');
+      expect(fragment.childNodes).toHaveLength(2);
+    });
+
+    it('rejects an empty DocumentFragment without creating a history entry', () => {
+      const { root, insertion, history } = setup();
+      const result = insertion.insertNodeAt(
+        createPosition(root, 0),
+        document.createDocumentFragment(),
+      );
+      expect(result.status).toBe('failed');
+      expect(history.getUndoCount()).toBe(0);
+    });
+
+    it('inserts sanitized HTML at a text-node caret', () => {
+      const { root, text, insertion } = setup();
+      const result = insertion.insertHTMLAt(createPosition(text, 5), '<b>there</b>');
+      expect(result.status).toBe('success');
+      expect(root.textContent).toBe('Hellothere world');
+      expect(root.querySelector('b')?.textContent).toBe('there');
+    });
+
+    it('sanitizes dangerous HTML before insertion', () => {
+      const { root, insertion } = setup();
+      const result = insertion.insertHTMLAt(
+        createPosition(root, 0),
+        '<p onclick="alert(1)">safe<script>alert(2)</script><a href="javascript:alert(3)">link</a></p>',
+      );
+      expect(result.status).toBe('success');
+      expect(root.querySelector('script')).toBeNull();
+      expect(root.querySelector('p')?.hasAttribute('onclick')).toBe(false);
+      expect(root.querySelector('a')?.hasAttribute('href')).toBe(false);
+      expect(root.querySelector('p')?.textContent).toBe('safelink');
     });
 
     it('rejects insertion into a text node', () => {
@@ -273,7 +353,7 @@ describe('InsertionManager', () => {
 
       const result = insertion.insertNodeAt(createPosition(text, 0), node);
 
-      expect(result.status).toBe('failed');
+      expect(result.status).toBe('success');
       expect(text.data).toBe('Hello world');
     });
 

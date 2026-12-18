@@ -93,7 +93,20 @@ export class OperationManager {
     } catch (cause) {
       const error = this.toError(cause);
 
-      if (transactionStarted && this.transactions.hasActiveTransaction()) {
+      if (transactionStarted) {
+        if (!this.transactions.hasActiveTransaction()) {
+          // A nested operation or commit failure may already have rolled back
+          // the joined transaction before control returns to this operation.
+          return this.createResult(
+            id,
+            operation?.type ?? 'unknown',
+            startedAt,
+            modificationsExecuted,
+            'rolled-back',
+            error,
+          );
+        }
+
         try {
           this.transactions.rollback();
 

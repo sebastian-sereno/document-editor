@@ -155,4 +155,66 @@ describe('ReplaceRangeOperation', () => {
         new ReplaceRangeOperation(createPosition(text, 0), createPosition(text, 2), null as never),
     ).toThrow('Replacement must be a string.');
   });
+
+  it('maps same-node positions after the range to the split suffix node', () => {
+    const root = document.createElement('div');
+    root.textContent = 'abcdefgh';
+    const text = root.firstChild as Text;
+    const modification = new ReplaceRangeOperation(
+      createPosition(text, 2),
+      createPosition(text, 5),
+      'XYZ',
+    ).getModifications()[0]!;
+    const originalAfter = createPosition(text, 7);
+
+    modification.execute();
+    const mapped = modification.mapPosition!(originalAfter);
+
+    expect(root.textContent).toBe('abXYZfgh');
+    expect(mapped.node).not.toBe(text);
+    expect(mapped.node.nodeType).toBe(Node.TEXT_NODE);
+    expect(mapped.offset).toBe(2);
+  });
+
+  it('reconciles ancestor child offsets when intermediate elements are removed', () => {
+    const root = document.createElement('div');
+    root.innerHTML = '<p>abc</p><p>middle</p><p>xyz</p>';
+    const first = root.children[0]!.firstChild as Text;
+    const last = root.children[2]!.firstChild as Text;
+    const originalAfter = createPosition(root, 3);
+    const modification = new ReplaceRangeOperation(
+      createPosition(first, 1),
+      createPosition(last, 1),
+      'X',
+    ).getModifications()[0]!;
+
+    modification.execute();
+    const mapped = modification.mapPosition!(originalAfter);
+
+    expect(root.childNodes).toHaveLength(3);
+    expect(mapped.node).toBe(root);
+    expect(mapped.offset).toBe(2);
+  });
+
+  it('maps positions in intermediate nodes to the replacement end', () => {
+    const root = document.createElement('div');
+    root.innerHTML = '<p>a<b>middle</b>z</p>';
+    const paragraph = root.querySelector('p')!;
+    const start = paragraph.firstChild as Text;
+    const middle = paragraph.querySelector('b')!.firstChild as Text;
+    const end = paragraph.lastChild as Text;
+    const modification = new ReplaceRangeOperation(
+      createPosition(start, 1),
+      createPosition(end, 0),
+      'X',
+    ).getModifications()[0]!;
+    const original = createPosition(middle, 2);
+
+    modification.execute();
+    const mapped = modification.mapPosition!(original);
+
+    expect(root.textContent).toBe('aXz');
+    expect(mapped.node).toBe(root.querySelector('p')!.childNodes[1]);
+    expect(mapped.offset).toBe(1);
+  });
 });

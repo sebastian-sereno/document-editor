@@ -50,6 +50,7 @@
         "useImportType": "on"
       },
       "suspicious": {
+        "noControlCharactersInRegex": "warn",
         "noExplicitAny": "info"
       }
     }

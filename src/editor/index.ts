@@ -1,56 +1,17 @@
-export type { SavedCaretPosition } from './caret/CaretManager.js';
-export { CaretManager } from './caret/CaretManager.js';
-export { EditorDocument } from './core/Document.js';
-export type { DocumentPosition } from './core/DocumentPosition.js';
-export { createPosition, getNodeLength } from './core/DocumentPosition.js';
-export type { Cursor, CursorSnapshot, PositionMapper } from './cursors/Cursor.js';
-export { CursorManager } from './cursors/CursorManager.js';
-export type {
-  Operation,
-  OperationContext,
-  OperationModification,
-} from './operations/Operation.js';
-export type { OperationManagerOptions } from './operations/OperationManager.js';
-export { OperationManager } from './operations/OperationManager.js';
-export type {
-  OperationResult,
-  OperationStatus,
-} from './operations/OperationResult.js';
-export { DeleteTextOperation } from './operations/text/DeleteTextOperation.js';
-export { InsertTextOperation } from './operations/text/InsertTextOperation.js';
-export { ReplaceTextOperation } from './operations/text/ReplaceTextOperation.js';
+export { createPosition, type DocumentPosition, getNodeLength } from './core/DocumentPosition.js';
+export { createDocumentRange, type DocumentRange } from './core/DocumentRange.js';
+export { Editor, type EditorOptions } from './Editor.js';
+export { EditingManager } from './editing/EditingManager.js';
+export { type HTMLInsertionOptions, InsertionManager } from './insertion/InsertionManager.js';
+export type { OperationResult, OperationStatus } from './operations/OperationResult.js';
+export { DeleteNodeOperation } from './operations/structural/DeleteNodeOperation.js';
+export { DeleteRangeOperation } from './operations/structural/DeleteRangeOperation.js';
 export {
-  createSelection,
-  type Selection,
-  type SelectionDirection,
-} from './selection/Selection.js';
-export {
-  SelectionManager,
-  type SelectionMapper,
-} from './selection/SelectionManager.js';
-export {
-  captureDocument,
-  restoreDocument,
-} from './transactions/DocumentSnapshot.js';
-export type {
-  CursorPositionSnapshot,
-  EditorStateContext,
-  EditorStateSnapshot,
-  SavedCaretPositionSnapshot,
-  SavedCursorSnapshot,
-} from './transactions/EditorStateSnapshot.js';
-export {
-  captureEditorState,
-  restoreEditorState,
-} from './transactions/EditorStateSnapshot.js';
-export { HistoryManager } from './transactions/HistoryManager.js';
-export {
-  capturePosition,
-  PositionSnapshot,
-  restorePosition,
-} from './transactions/PositionSnapshot.js';
-export type {
-  Transaction,
-  TransactionStatus,
-} from './transactions/Transaction.js';
-export { TransactionManager } from './transactions/TransactionManager.js';
+  InsertNodeOperation,
+  type NodeInsertionMode,
+  type NodeInsertionOptions,
+} from './operations/structural/InsertNodeOperation.js';
+export { MergeTextOperation } from './operations/structural/MergeTextOperation.js';
+export { ReplaceRangeOperation } from './operations/structural/ReplaceRangeOperation.js';
+export { SplitTextOperation } from './operations/structural/SplitTextOperation.js';
+export type { Selection, SelectionDirection } from './selection/Selection.js';

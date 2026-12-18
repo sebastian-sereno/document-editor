@@ -55,13 +55,16 @@ export class CaretManager {
       throw new TypeError('Position mapper must be a function.');
     }
 
-    const current = mapper(this.get());
+    // The DOM may already have changed, making the old offset invalid.
+    // Pass the stored coordinates directly so the mapper can translate them
+    // before validating against the updated document.
+    const current = mapper({ node: this.current.node, offset: this.current.offset });
     this.assertValid(current);
 
     const saved = new Map<string, DocumentPosition>();
 
     for (const [id, position] of this.saved) {
-      const mapped = mapper(createPosition(position.node, position.offset));
+      const mapped = mapper({ node: position.node, offset: position.offset });
 
       this.assertValid(mapped);
 

@@ -3,9 +3,10 @@ import { EditorDocument } from './core/Document.js';
 import type { DocumentPosition } from './core/DocumentPosition.js';
 import { CursorManager } from './cursors/CursorManager.js';
 import { EditingManager } from './editing/EditingManager.js';
-import { InsertionManager } from './insertion/InsertionManager.js';
+import { type HTMLInsertionOptions, InsertionManager } from './insertion/InsertionManager.js';
 import { OperationManager } from './operations/OperationManager.js';
 import type { OperationResult } from './operations/OperationResult.js';
+import type { NodeInsertionOptions } from './operations/structural/InsertNodeOperation.js';
 import { SelectionManager } from './selection/SelectionManager.js';
 import type { EditorStateContext } from './transactions/EditorStateSnapshot.js';
 import { HistoryManager } from './transactions/HistoryManager.js';
@@ -51,7 +52,13 @@ export class Editor implements EditorStateContext {
     });
 
     this.insertion = new InsertionManager(this.operations, this.caret, this.cursors);
-    this.editing = new EditingManager(this.caret, this.selection, this.insertion, this.operations);
+    this.editing = new EditingManager(
+      this.caret,
+      this.selection,
+      this.insertion,
+      this.operations,
+      this.document,
+    );
   }
 
   insertText(text: string) {
@@ -64,7 +71,7 @@ export class Editor implements EditorStateContext {
     return this.insertion.insertTextAt(position, text);
   }
 
-  insertTextAtCursors(text: string): OperationResult | null {
+  insertTextAtCursors(text: string): OperationResult {
     this.assertNotDestroyed();
     return this.editing.insertTextAtCursors(text);
   }
@@ -83,14 +90,61 @@ export class Editor implements EditorStateContext {
     return this.editing.replaceText(start, end, replacement);
   }
 
-  insertNode(node: Node): OperationResult {
+  insertNode(node: Node, options: NodeInsertionOptions = {}): OperationResult {
     this.assertNotDestroyed();
-    return this.insertion.insertNode(node);
+    return this.insertion.insertNode(node, options);
   }
 
-  insertNodeAt(position: DocumentPosition, node: Node): OperationResult {
+  insertNodeAt(
+    position: DocumentPosition,
+    node: Node,
+    options: NodeInsertionOptions = {},
+  ): OperationResult {
     this.assertNotDestroyed();
-    return this.insertion.insertNodeAt(position, node);
+    return this.insertion.insertNodeAt(position, node, options);
+  }
+
+  insertHTML(html: string, options: HTMLInsertionOptions = {}): OperationResult {
+    this.assertNotDestroyed();
+    return this.insertion.insertHTML(html, options);
+  }
+
+  insertHTMLAt(
+    position: DocumentPosition,
+    html: string,
+    options: HTMLInsertionOptions = {},
+  ): OperationResult {
+    this.assertNotDestroyed();
+    return this.insertion.insertHTMLAt(position, html, options);
+  }
+
+  deleteRange(start: DocumentPosition, end: DocumentPosition): OperationResult {
+    this.assertNotDestroyed();
+    return this.editing.deleteText(start, end);
+  }
+
+  replaceRange(
+    start: DocumentPosition,
+    end: DocumentPosition,
+    replacement: string,
+  ): OperationResult {
+    this.assertNotDestroyed();
+    return this.editing.replaceText(start, end, replacement);
+  }
+
+  deleteSelection(): OperationResult {
+    this.assertNotDestroyed();
+    return this.editing.deleteSelection();
+  }
+
+  deleteBackward(): OperationResult {
+    this.assertNotDestroyed();
+    return this.editing.deleteBackward();
+  }
+
+  deleteForward(): OperationResult {
+    this.assertNotDestroyed();
+    return this.editing.deleteForward();
   }
 
   beginTransaction(): void {

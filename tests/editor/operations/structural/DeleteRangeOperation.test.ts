@@ -130,4 +130,66 @@ describe('DeleteRangeOperation', () => {
 
     expect(mapped.offset).toBe(1);
   });
+
+  it('maps cross-node positions after the end boundary into the surviving end node', () => {
+    const root = document.createElement('div');
+    root.innerHTML = '<p>Hello <strong>beautiful</strong> world</p>';
+    const paragraph = root.querySelector('p')!;
+    const start = paragraph.firstChild as Text;
+    const end = paragraph.lastChild as Text;
+    const modification = new DeleteRangeOperation(
+      createPosition(start, 4),
+      createPosition(end, 3),
+    ).getModifications()[0]!;
+    const afterEnd = createPosition(end, 5);
+    const atEnd = createPosition(end, 3);
+
+    modification.execute();
+
+    const mappedAfter = modification.mapPosition!(afterEnd);
+    const mappedBoundary = modification.mapPosition!(atEnd);
+    expect(mappedAfter.node).toBe(end);
+    expect(mappedAfter.offset).toBe(2);
+    expect(mappedBoundary.node).toBe(start);
+    expect(mappedBoundary.offset).toBe(4);
+  });
+
+  it('reconciles ancestor child offsets when intermediate elements are removed', () => {
+    const root = document.createElement('div');
+    root.innerHTML = '<p>abc</p><p>middle</p><p>xyz</p>';
+    const first = root.children[0]!.firstChild as Text;
+    const last = root.children[2]!.firstChild as Text;
+    const originalAfter = createPosition(root, 3);
+    const modification = new DeleteRangeOperation(
+      createPosition(first, 1),
+      createPosition(last, 1),
+    ).getModifications()[0]!;
+
+    modification.execute();
+    const mapped = modification.mapPosition!(originalAfter);
+
+    expect(root.childNodes).toHaveLength(2);
+    expect(mapped.node).toBe(root);
+    expect(mapped.offset).toBe(2);
+  });
+
+  it('maps positions in fully removed intermediate text nodes to the deletion boundary', () => {
+    const root = document.createElement('div');
+    root.innerHTML = '<p>a<b>middle</b>z</p>';
+    const paragraph = root.querySelector('p')!;
+    const start = paragraph.firstChild as Text;
+    const middle = paragraph.querySelector('b')!.firstChild as Text;
+    const end = paragraph.lastChild as Text;
+    const modification = new DeleteRangeOperation(
+      createPosition(start, 1),
+      createPosition(end, 0),
+    ).getModifications()[0]!;
+    const original = createPosition(middle, 2);
+
+    modification.execute();
+    const mapped = modification.mapPosition!(original);
+
+    expect(mapped.node).toBe(start);
+    expect(mapped.offset).toBe(1);
+  });
 });

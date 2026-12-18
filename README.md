@@ -1,84 +1,81 @@
 # TypeScript DOM Editing Engine
 
-A modular, transaction-aware TypeScript DOM editing engine designed around centralized document modification, logical editing positions, operation management, and reliable undo/redo functionality.
+A modular, transaction-aware TypeScript DOM editing engine built around logical document positions, centralized operations, structural editing, and reversible transactions.
 
-## Project Philosophy
-> The goal is not simply to manipulate DOM elements.
+The engine is intended to be the editing foundation beneath a browser-based document editor. It owns document mutations and position reconciliation; the UI layer is responsible for translating browser input and native selections into engine operations.
 
-The goal is to build a predictable, extensible, and transactionally reliable editing engine in which every document modification is coordinated, every editing position is managed, and every committed change can be reversed.
+## Core capabilities
 
-## Features
-- **Preserves element identity:** Updates existing elements instead of replacing unaffected nodes.
-- **Updates text content:** Changes text while keeping the original DOM elements.
-- **Removes obsolete elements:** Removes children that are no longer present in the desired structure without replacing their parent.
-- **Reorders keyed elements:** Moves existing elements into the requested order while preserving their identity.
-- **Idempotent updates:** Applying the same abbreviation multiple times produces no additional mutations.
-- **Mutation reporting:** Returns information about DOM mutations performed during reconciliation.
+- Logical caret, selection, saved-position, and multi-cursor management.
+- Centralized operation execution with modification ordering and overlap validation.
+- Text insertion, deletion, and replacement.
+- Structural range deletion and replacement across text nodes and nested elements.
+- Text splitting/merging and node insertion/deletion.
+- Explicit node clone/move behavior and `DocumentFragment` insertion.
+- Sanitized HTML insertion.
+- Transactional commit, rollback, undo, and redo.
+- Position reconciliation after mutations, including UTF-16 surrogate-pair deletion.
+- Public `Editor` facade for common editing operations.
 
-## Overview
-The TypeScript DOM Editing Engine is a modular editing framework for manipulating structured DOM documents while maintaining consistent editing positions, transactional integrity, and reversible document modifications.
+## Quick start
 
-The project is designed with a strong separation of responsibilities. Each subsystem manages a specific aspect of editing, while centralized operation management coordinates all document modifications.
+```ts
+import { Editor, createPosition } from '@sebastian-sereno/emmet-dom-reconciler';
 
-The architecture aims to support:
+const root = document.querySelector<HTMLElement>('#document')!;
+const editor = new Editor({ root });
 
-- Structured DOM manipulation.
-- Logical caret and cursor management.
-- Multiple editing positions.
-- Atomic document transactions.
-- Undo and redo functionality.
-- Centralized modification execution.
-- Position reconciliation after document changes.
-- Text, HTML, and DOM node insertion.
-- Extensible formatting operations.
-- Document integrity validation.
-- A unified public Editor API.
+// Put the logical caret at the end of the first text node.
+const text = root.firstChild as Text;
+editor.caret.set(createPosition(text, text.length));
 
-The long-term goal is to provide a reliable foundation for building advanced browser-based editing systems.
+const result = editor.insertText('Hello');
+if (result.status !== 'success') {
+  console.error(result.error);
+}
 
-## Development Roadmap
-- [x] Define operation interface.
-- [x] Define operation result.
-- [x] Draft centralized execution manager.
-- [x] Draft lifecycle hooks.
-- [x] Draft transaction integration.
-- [x] Draft descending execution.
-- [x] Draft overlap detection.
-- [x] Draft operation tests.
-- [x] Supply and review core dependencies.
-- [ ] Fix failure-status handling.
-- [ ] Refine transaction recovery reporting.
-- [ ] Add modification position mapping.
-- [ ] Add CaretManager reconciliation.
-- [ ] Integrate CursorManager reconciliation.
-- [ ] Verify nested transaction failure behavior.
-- [ ] Complete overlap boundary tests.
-- [ ] Complete operation tests.
-- [ ] Run transaction regression tests.
-- [ ] Run full test suite.
-- [ ] Verify TypeScript compilation.
-- [ ] Verify production build.
+editor.undo();
+editor.redo();
+```
 
-## Installation
-The project uses TypeScript and Vitest.
+## Browser example
 
-Install dependencies:
+A small interactive browser integration example lives in [`example/`](./example/README.md). It demonstrates native selection synchronization, text input, deletion, paste, structural HTML insertion, and undo/redo.
+
 ```bash
 npm install
+npm run example:dev
 ```
-Build and test commands depend on the scripts configured in package.json.
 
-Development Commands
+Open <http://127.0.0.1:5173>.
+
+## Development commands
+
 ```bash
-# Run tests
-npm test
-
-# Run tests in watch mode
-npm run test:watch
-
-# Run TypeScript type checking
+npm install
 npm run typecheck
-
-# Build production output
+npm test
 npm run build
+npm run typecheck:example
+npm run example:build
 ```
+
+## Architecture
+
+- `Editor` composes the document, caret, cursor, selection, insertion, editing, operation, transaction, and history managers.
+- `OperationManager` is the mutation boundary. Operations prepare ordered modifications; the manager executes them inside a transaction and reconciles logical positions.
+- `TransactionManager` owns transaction boundaries and snapshots; `HistoryManager` owns committed undo/redo history.
+- `InsertionManager` provides convenience methods for text, nodes, fragments, and sanitized HTML.
+- `EditingManager` implements user-facing text editing behaviors such as selection replacement and backward/forward deletion.
+- `example/` is an integration playground, not part of the published package output.
+
+## Roadmap
+
+- [x] Phase 1 — Core document and logical position model.
+- [x] Phase 2 — Caret, cursor, and selection managers.
+- [x] Phase 3 — Transaction and history infrastructure.
+- [x] Phase 4 — Centralized operation execution and text operations.
+- [x] Phase 5 — InsertionManager and structural operations (implementation and regression coverage).
+- [ ] Phase 6 — FormattingManager and formatting operations.
+
+Formatting operations are intentionally outside Phase 5. They should be implemented on top of the same operation and transaction infrastructure rather than mutating the DOM independently.

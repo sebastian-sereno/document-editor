@@ -1,5 +1,5 @@
 import type { DocumentPosition } from '../../core/DocumentPosition.js';
-import { createPosition } from '../../core/DocumentPosition.js';
+import { createPosition, getNodeLength } from '../../core/DocumentPosition.js';
 import type { DocumentRange } from '../../core/DocumentRange.js';
 
 export interface TextNodeSnapshot {
@@ -12,13 +12,14 @@ export interface TextNodeSnapshot {
 
 export interface RangeSnapshot {
   readonly root: Node;
+  readonly startNode: Text;
+  readonly endNode: Text;
   readonly nodes: readonly TextNodeSnapshot[];
+  readonly childLists: ReadonlyMap<Node, readonly Node[]>;
   readonly start: number;
   readonly end: number;
   readonly totalLength: number;
 }
-
-export type PositionRelation = 'before' | 'at-start' | 'inside' | 'at-end' | 'after';
 
 export function getCommonAncestor(first: Node, second: Node): Node {
   const ancestors = new Set<Node>();
@@ -69,6 +70,28 @@ export function collectTextNodes(root: Node): Text[] {
   return nodes;
 }
 
+function captureChildLists(root: Node): ReadonlyMap<Node, readonly Node[]> {
+  const childLists = new Map<Node, readonly Node[]>();
+
+  for (let current: Node | null = root; current; current = current.parentNode) {
+    childLists.set(current, Object.freeze(Array.from(current.childNodes)));
+  }
+
+  const visit = (node: Node): void => {
+    childLists.set(node, Object.freeze(Array.from(node.childNodes)));
+    for (const child of Array.from(node.childNodes)) visit(child);
+  };
+
+  visit(root);
+  return childLists;
+}
+
+function getTreeRoot(node: Node): Node {
+  let current = node;
+  while (current.parentNode) current = current.parentNode;
+  return current;
+}
+
 export function captureRangeSnapshot(range: DocumentRange): RangeSnapshot {
   const { start, end } = range;
 
@@ -112,78 +135,67 @@ export function captureRangeSnapshot(range: DocumentRange): RangeSnapshot {
   }
 
   return {
+    childLists: captureChildLists(root),
     end: logicalEnd,
+    endNode: end.node as Text,
     nodes,
     root,
     start: logicalStart,
+    startNode: start.node as Text,
     totalLength: offset,
   };
 }
 
-export function getLogicalOffset(
+/** Maps a position captured in the original tree after its range was deleted. */
+export function mapPositionAfterDeletion(
   position: DocumentPosition,
   snapshot: RangeSnapshot,
-): number | null {
-  const item = snapshot.nodes.find((entry) => entry.node === position.node);
-
-  if (!item || position.offset < 0 || position.offset > item.length) {
-    return null;
-  }
-
-  return item.start + position.offset;
-}
-
-export function classifyPosition(offset: number, snapshot: RangeSnapshot): PositionRelation {
-  if (offset < snapshot.start) return 'before';
-  if (offset === snapshot.start) return 'at-start';
-  if (offset < snapshot.end) return 'inside';
-  if (offset === snapshot.end) return 'at-end';
-
-  return 'after';
-}
-
-/**
- * Resolves an original logical offset against the current live DOM.
- *
- * Removed text nodes are ignored.
- * The returned position always references a surviving text node.
- */
-export function resolveLogicalOffset(
-  offset: number,
-  snapshot: RangeSnapshot,
-  preferredNode?: Text,
 ): DocumentPosition {
-  const surviving = snapshot.nodes.filter(
-    ({ node }) => node.isConnected || node.parentNode !== null,
-  );
+  if (
+    !snapshot.root.contains(position.node) &&
+    !position.node.contains(snapshot.root) &&
+    getTreeRoot(position.node) !== getTreeRoot(snapshot.root)
+  ) {
+    const startNode = snapshot.nodes.find(({ node }) => node === snapshot.startNode);
+    if (!startNode) throw new Error('Unable to resolve original range start node.');
+    return createPosition(startNode.node, snapshot.start - startNode.start);
+  }
 
-  const preferred = surviving.find(({ node }) => node === preferredNode);
-
-  if (preferred) {
-    const relative = offset - preferred.start;
-
-    if (relative >= 0 && relative <= preferred.length) {
-      return createPosition(preferred.node, relative);
+  const item = snapshot.nodes.find(({ node }) => node === position.node);
+  if (!item) {
+    const originalChildren = snapshot.childLists.get(position.node);
+    if (originalChildren && position.offset >= 0 && position.offset <= originalChildren.length) {
+      const removedBefore = originalChildren
+        .slice(0, position.offset)
+        .filter((child) => child.parentNode !== position.node).length;
+      const maximum = getNodeLength(position.node);
+      return createPosition(position.node, Math.min(position.offset - removedBefore, maximum));
     }
-  }
 
-  for (const item of surviving) {
-    if (offset >= item.start && offset <= item.end) {
-      return createPosition(item.node, Math.min(offset - item.start, item.node.data.length));
+    const maximum = getNodeLength(position.node);
+    if (position.offset > maximum) return createPosition(position.node, maximum);
+    return position;
+  }
+  if (position.offset < 0 || position.offset > item.length) return position;
+
+  const startNode = snapshot.nodes.find(({ node }) => node === snapshot.startNode);
+  const endNode = snapshot.nodes.find(({ node }) => node === snapshot.endNode);
+  if (!startNode || !endNode) throw new Error('Unable to resolve original range boundary nodes.');
+
+  if (startNode === endNode && item === startNode) {
+    if (position.offset < snapshot.start - startNode.start) return position;
+    if (position.offset <= snapshot.end - startNode.start) {
+      return createPosition(startNode.node, snapshot.start - startNode.start);
     }
+    return createPosition(startNode.node, position.offset - (snapshot.end - snapshot.start));
   }
 
-  const previous = [...surviving].reverse().find((item) => item.end <= offset);
-
-  if (previous) {
-    return createPosition(previous.node, previous.node.data.length);
+  if (item.index < startNode.index) return position;
+  if (item.index > endNode.index) return position;
+  if (item === startNode && position.offset < snapshot.start - startNode.start) return position;
+  if (item === endNode && position.offset > snapshot.end - endNode.start) {
+    return createPosition(endNode.node, position.offset - (snapshot.end - endNode.start));
   }
 
-  const next = surviving.find((item) => item.start >= offset);
-
-  if (next) {
-    return createPosition(next.node, 0);
-  }
-
-  throw new Error('Unable to resolve logical position in the live DOM.');
+  return createPosition(startNode.node, snapshot.start - startNode.start);
 }

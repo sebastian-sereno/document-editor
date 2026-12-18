@@ -79,3 +79,12 @@ npm run example:build
 - [ ] Phase 6 — FormattingManager and formatting operations.
 
 Formatting operations are intentionally outside Phase 5. They should be implemented on top of the same operation and transaction infrastructure rather than mutating the DOM independently.
+
+### Text-node normalization during typing
+
+Typing at an element child boundary reuses an adjacent text node where possible. If the insertion point is between two text nodes, the operation inserts into the preceding node and merges the following node into it. This keeps the document from accumulating adjacent text nodes and preserves caret/position mapping, with the change recorded as one undoable operation.
+
+
+### Browser example interactions
+
+The example supports markdown-style bullet list creation (`- ` at a paragraph start), Enter-to-split list items, Enter-to-exit an empty list item, and multi-cursor insertion. Enable **Add cursors**, Alt-click positions in the editor, then type to insert at all cursors.

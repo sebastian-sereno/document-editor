@@ -12,6 +12,7 @@ import { capturePosition, type PositionSnapshot, restorePosition } from './Posit
 export interface CursorPositionSnapshot {
   readonly id: string;
   readonly position: PositionSnapshot;
+  readonly selectionAnchor?: PositionSnapshot;
 }
 
 export interface EditorStateContext {
@@ -59,9 +60,10 @@ export function captureEditorState(context: EditorStateContext): EditorStateSnap
   return {
     caret: capturePosition(root, caret),
 
-    cursors: cursors.map(({ id, position }) => ({
+    cursors: cursors.map(({ id, position, selectionAnchor }) => ({
       id,
       position: capturePosition(root, position),
+      ...(selectionAnchor ? { selectionAnchor: capturePosition(root, selectionAnchor) } : {}),
     })),
 
     document: captureDocument(root),
@@ -72,9 +74,10 @@ export function captureEditorState(context: EditorStateContext): EditorStateSnap
     })),
 
     savedCursorSnapshots: savedCursorSnapshots.map(({ id, snapshot }) => ({
-      cursors: snapshot.cursors.map(({ id, position }) => ({
+      cursors: snapshot.cursors.map(({ id, position, selectionAnchor }) => ({
         id,
         position: capturePosition(root, position),
+        ...(selectionAnchor ? { selectionAnchor: capturePosition(root, selectionAnchor) } : {}),
       })),
       id,
     })),
@@ -141,6 +144,9 @@ export function restoreEditorState(
     return {
       id: cursor.id,
       position: restorePosition(stagedRoot, cursor.position),
+      ...(cursor.selectionAnchor
+        ? { selectionAnchor: restorePosition(stagedRoot, cursor.selectionAnchor) }
+        : {}),
     };
   });
 
@@ -194,6 +200,9 @@ export function restoreEditorState(
       cursors: item.cursors.map((cursor) => ({
         id: cursor.id,
         position: restorePosition(stagedRoot, cursor.position),
+        ...(cursor.selectionAnchor
+          ? { selectionAnchor: restorePosition(stagedRoot, cursor.selectionAnchor) }
+          : {}),
       })),
     },
   }));
@@ -214,9 +223,12 @@ export function restoreEditorState(
   const savedCursorPositionSnapshots = stagedSavedCursorSnapshots.map(({ id, snapshot }) => ({
     id,
     snapshot: {
-      cursors: snapshot.cursors.map(({ id, position }) => ({
+      cursors: snapshot.cursors.map(({ id, position, selectionAnchor }) => ({
         id,
         position: capturePosition(stagedRoot, position),
+        ...(selectionAnchor
+          ? { selectionAnchor: capturePosition(stagedRoot, selectionAnchor) }
+          : {}),
       })),
     },
   }));
@@ -230,6 +242,9 @@ export function restoreEditorState(
   const liveCursors: Cursor[] = liveCursorSnapshots.map((cursor) => ({
     id: cursor.id,
     position: restorePosition(root, cursor.position),
+    ...(cursor.selectionAnchor
+      ? { selectionAnchor: restorePosition(root, cursor.selectionAnchor) }
+      : {}),
   }));
 
   if (context.selection) {
@@ -263,9 +278,10 @@ export function restoreEditorState(
     savedCursorPositionSnapshots.map(({ id, snapshot }) => ({
       id,
       snapshot: {
-        cursors: snapshot.cursors.map(({ id, position }) => ({
+        cursors: snapshot.cursors.map(({ id, position, selectionAnchor }) => ({
           id,
           position: restorePosition(root, position),
+          ...(selectionAnchor ? { selectionAnchor: restorePosition(root, selectionAnchor) } : {}),
         })),
       },
     })),

@@ -12,17 +12,51 @@ export class CursorManager {
 
   constructor(private readonly document: EditorDocument) {}
 
-  add(position: DocumentPosition): string {
+  add(position: DocumentPosition, selectionAnchor?: DocumentPosition): string {
     this.assertValid(position);
+    if (selectionAnchor) this.assertValid(selectionAnchor);
 
     const id = this.generateId();
 
     this.cursors.push({
       id,
       position: this.copyPosition(position),
+      ...(selectionAnchor ? { selectionAnchor: this.copyPosition(selectionAnchor) } : {}),
     });
 
     return id;
+  }
+
+  move(id: string, position: DocumentPosition): boolean {
+    const index = this.cursors.findIndex((cursor) => cursor.id === id);
+
+    if (index === -1) return false;
+
+    this.assertValid(position);
+    this.cursors[index] = {
+      ...this.cursors[index]!,
+      id,
+      position: this.copyPosition(position),
+    };
+
+    return true;
+  }
+
+  setSelectionAnchor(id: string, anchor: DocumentPosition | null): boolean {
+    const index = this.cursors.findIndex((cursor) => cursor.id === id);
+    if (index === -1) return false;
+    if (anchor) this.assertValid(anchor);
+    const current = this.cursors[index]!;
+    const { selectionAnchor: _previous, ...withoutAnchor } = current;
+    this.cursors[index] = anchor
+      ? { ...withoutAnchor, selectionAnchor: this.copyPosition(anchor) }
+      : withoutAnchor;
+    return true;
+  }
+
+  moveLast(position: DocumentPosition): boolean {
+    const last = this.cursors[this.cursors.length - 1];
+    return last ? this.move(last.id, position) : false;
   }
 
   remove(id: string): boolean {
@@ -45,6 +79,9 @@ export class CursorManager {
     return this.cursors.map((cursor) => ({
       id: cursor.id,
       position: this.copyPosition(cursor.position),
+      ...(cursor.selectionAnchor
+        ? { selectionAnchor: this.copyPosition(cursor.selectionAnchor) }
+        : {}),
     }));
   }
 
@@ -93,10 +130,14 @@ export class CursorManager {
     // Validate everything before restoring.
     const restored = snapshot.cursors.map((cursor) => {
       this.assertValid(cursor.position);
+      if (cursor.selectionAnchor) this.assertValid(cursor.selectionAnchor);
 
       return {
         id: cursor.id,
         position: this.copyPosition(cursor.position),
+        ...(cursor.selectionAnchor
+          ? { selectionAnchor: this.copyPosition(cursor.selectionAnchor) }
+          : {}),
       };
     });
 
@@ -124,6 +165,7 @@ export class CursorManager {
       ids.add(cursor.id);
 
       this.assertValid(cursor.position);
+      if (cursor.selectionAnchor) this.assertValid(cursor.selectionAnchor);
 
       const match = /^cursor-(\d+)$/.exec(cursor.id);
 
@@ -138,6 +180,9 @@ export class CursorManager {
       return {
         id: cursor.id,
         position: this.copyPosition(cursor.position),
+        ...(cursor.selectionAnchor
+          ? { selectionAnchor: this.copyPosition(cursor.selectionAnchor) }
+          : {}),
       };
     });
 
@@ -167,6 +212,9 @@ export class CursorManager {
     const updatedCursors = this.cursors.map((cursor) => ({
       id: cursor.id,
       position: this.mapPosition(cursor.position, mapper),
+      ...(cursor.selectionAnchor
+        ? { selectionAnchor: this.mapPosition(cursor.selectionAnchor, mapper) }
+        : {}),
     }));
 
     // Saved locations must also follow document changes.
@@ -176,6 +224,9 @@ export class CursorManager {
       const cursors = snapshot.cursors.map((cursor) => ({
         id: cursor.id,
         position: this.mapPosition(cursor.position, mapper),
+        ...(cursor.selectionAnchor
+          ? { selectionAnchor: this.mapPosition(cursor.selectionAnchor, mapper) }
+          : {}),
       }));
 
       updatedSnapshots.set(id, { cursors });
@@ -201,6 +252,14 @@ export class CursorManager {
         cursors: snapshot.cursors.map((cursor) => ({
           id: cursor.id,
           position: createPosition(cursor.position.node, cursor.position.offset),
+          ...(cursor.selectionAnchor
+            ? {
+                selectionAnchor: createPosition(
+                  cursor.selectionAnchor.node,
+                  cursor.selectionAnchor.offset,
+                ),
+              }
+            : {}),
         })),
       },
     }));
@@ -242,10 +301,18 @@ export class CursorManager {
         }
 
         this.assertValid(cursor.position);
-
+        if (cursor.selectionAnchor) this.assertValid(cursor.selectionAnchor);
         return {
           id: cursor.id,
           position: createPosition(cursor.position.node, cursor.position.offset),
+          ...(cursor.selectionAnchor
+            ? {
+                selectionAnchor: createPosition(
+                  cursor.selectionAnchor.node,
+                  cursor.selectionAnchor.offset,
+                ),
+              }
+            : {}),
         };
       });
 

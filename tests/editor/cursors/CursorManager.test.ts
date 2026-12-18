@@ -51,6 +51,39 @@ describe('CursorManager', () => {
     expect(cursors.getAll()).toHaveLength(2);
   });
 
+  it('preserves and updates a cursor selection anchor', () => {
+    const id = cursors.add({ node: textNode, offset: 5 }, { node: textNode, offset: 1 });
+
+    cursors.move(id, { node: textNode, offset: 7 });
+    expect(cursors.getAll()[0].selectionAnchor?.offset).toBe(1);
+
+    cursors.setSelectionAnchor(id, { node: textNode, offset: 3 });
+    expect(cursors.getAll()[0].selectionAnchor?.offset).toBe(3);
+
+    cursors.setSelectionAnchor(id, null);
+    expect(cursors.getAll()[0].selectionAnchor).toBeUndefined();
+  });
+
+  it('moves an existing cursor without changing its ID or order', () => {
+    const first = cursors.add({ node: textNode, offset: 1 });
+    const second = cursors.add({ node: textNode, offset: 5 });
+
+    expect(cursors.move(second, { node: textNode, offset: 8 })).toBe(true);
+
+    expect(cursors.getAll().map((cursor) => cursor.id)).toEqual([first, second]);
+    expect(cursors.getAll().map((cursor) => cursor.position.offset)).toEqual([1, 8]);
+  });
+
+  it('moves the last cursor and returns false when none exist', () => {
+    expect(cursors.moveLast({ node: textNode, offset: 3 })).toBe(false);
+
+    cursors.add({ node: textNode, offset: 1 });
+    cursors.add({ node: textNode, offset: 5 });
+
+    expect(cursors.moveLast({ node: textNode, offset: 9 })).toBe(true);
+    expect(cursors.getAll().map((cursor) => cursor.position.offset)).toEqual([1, 9]);
+  });
+
   it('removes an individual cursor', () => {
     const first = cursors.add({
       node: textNode,

@@ -16,6 +16,34 @@ describe('Editor public API', () => {
     expect(root.textContent).toBe('Hello');
   });
 
+  it('continues typing after deleting the entire document', () => {
+    const root = document.createElement('div');
+    root.textContent = 'Hello';
+    const editor = new Editor({ root });
+    const originalText = root.firstChild as Text;
+
+    editor.selection.set(
+      { node: originalText, offset: 0 },
+      { node: originalText, offset: originalText.length },
+    );
+    const deletion = editor.deleteSelection();
+    expect(deletion.status).toBe('success');
+    expect(root.textContent).toBe('');
+    expect(editor.selection.hasSelection()).toBe(false);
+
+    const insertion = editor.insertText('World');
+    const insertedText = root.firstChild as Text;
+
+    expect(insertion.status).toBe('success');
+    expect(root.textContent).toBe('World');
+    expect(editor.caret.get()).toEqual({ node: insertedText, offset: 5 });
+
+    const continuedTyping = editor.insertText('!');
+    expect(continuedTyping.status).toBe('success');
+    expect(root.textContent).toBe('World!');
+    expect(editor.caret.get()).toEqual({ node: insertedText, offset: 6 });
+  });
+
   it('supports forward deletion from an element-boundary caret', () => {
     const root = document.createElement('div');
     root.textContent = 'Hello';

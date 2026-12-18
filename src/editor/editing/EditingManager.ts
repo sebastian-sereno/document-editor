@@ -50,7 +50,14 @@ export class EditingManager {
 
       const start = createPosition(range.startContainer, range.startOffset);
       const end = createPosition(range.endContainer, range.endOffset);
-      return this.operations.execute(new ReplaceRangeOperation(start, end, text));
+      const result = this.operations.execute(new ReplaceRangeOperation(start, end, text));
+
+      // A replacement consumes the active selection. Keeping a collapsed
+      // selection here makes the next insertText() call replace that range
+      // again instead of using the caret established by the replacement.
+      if (result.status === 'success') this.selection.clear();
+
+      return result;
     } catch (error) {
       return this.createFailure('replace-selection', error);
     }

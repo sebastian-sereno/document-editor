@@ -72,6 +72,84 @@ describe('InsertionManager', () => {
       expect(root.firstChild?.nodeType).toBe(Node.TEXT_NODE);
     });
 
+    it('advances the active caret after inserting at an empty element boundary', () => {
+      const { root, caret, insertion } = setup();
+      root.replaceChildren();
+      caret.set(createPosition(root, 0));
+
+      const result = insertion.insertText('Hello');
+      const inserted = root.firstChild as Text;
+
+      expect(result.status).toBe('success');
+      expect(root.textContent).toBe('Hello');
+      expect(caret.get()).toEqual({ node: inserted, offset: 5 });
+    });
+
+    it('reuses an adjacent text node when inserting at an element boundary', () => {
+      const { root, caret, insertion, text } = setup();
+      caret.set(createPosition(root, 0));
+
+      const result = insertion.insertText('Start ');
+
+      expect(result.status).toBe('success');
+      expect(root.childNodes).toHaveLength(1);
+      expect(root.firstChild).toBe(text);
+      expect(text.data).toBe('Start Hello world');
+      expect(caret.get()).toEqual({ node: text, offset: 6 });
+    });
+
+    it('merges adjacent text nodes when inserting between them', () => {
+      const { root, caret, insertion } = setup();
+      const left = document.createTextNode('left');
+      const right = document.createTextNode('right');
+      root.replaceChildren(left, right);
+      caret.set(createPosition(root, 1));
+
+      const result = insertion.insertText('!');
+
+      expect(result.status).toBe('success');
+      expect(root.childNodes).toHaveLength(1);
+      expect(root.firstChild).toBe(left);
+      expect(left.data).toBe('left!right');
+      expect(caret.get()).toEqual({ node: left, offset: 5 });
+    });
+
+    it('inserts into the following text node when no preceding text node exists', () => {
+      const { root, caret, insertion } = setup();
+      const right = document.createTextNode('right');
+      root.replaceChildren(right);
+      caret.set(createPosition(root, 0));
+
+      const result = insertion.insertText('left');
+
+      expect(result.status).toBe('success');
+      expect(root.childNodes).toHaveLength(1);
+      expect(root.firstChild).toBe(right);
+      expect(right.data).toBe('leftright');
+      expect(caret.get()).toEqual({ node: right, offset: 4 });
+    });
+
+    it('restores adjacent text nodes on undo and coalesces them again on redo', () => {
+      const { root, caret, history, insertion } = setup();
+      const left = document.createTextNode('left');
+      const right = document.createTextNode('right');
+      root.replaceChildren(left, right);
+      caret.set(createPosition(root, 1));
+
+      expect(insertion.insertText('!').status).toBe('success');
+      expect(root.childNodes).toHaveLength(1);
+      expect(root.textContent).toBe('left!right');
+
+      expect(history.undo()).toBe(true);
+      expect(root.childNodes).toHaveLength(2);
+      expect(root.childNodes[0]?.textContent).toBe('left');
+      expect(root.childNodes[1]?.textContent).toBe('right');
+
+      expect(history.redo()).toBe(true);
+      expect(root.childNodes).toHaveLength(1);
+      expect(root.textContent).toBe('left!right');
+    });
+
     it('inserts text at an explicit position', () => {
       const { text, insertion } = setup();
 

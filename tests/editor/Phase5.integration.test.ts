@@ -3,6 +3,36 @@ import { createPosition } from '../../src/editor/core/DocumentPosition.js';
 import { Editor } from '../../src/editor/Editor.js';
 
 describe('Phase 5 editor integration', () => {
+  it('groups multiple structural edits in one explicit transaction for undo', () => {
+    const root = document.createElement('div');
+    root.innerHTML = '<p>First</p><p>Second</p>';
+    const originalHTML = root.innerHTML;
+    const editor = new Editor({ root });
+    const firstParagraph = root.children[0]!;
+    const secondParagraph = root.children[1]!;
+
+    editor.beginTransaction();
+    const inserted = editor.insertNodeAt(createPosition(root, 1), document.createElement('hr'), {
+      mode: 'move',
+    });
+    expect(inserted.status).toBe('success');
+
+    const text = secondParagraph.firstChild as Text;
+    const replaced = editor.insertTextAt(createPosition(text, 0), 'Updated ');
+    expect(replaced.status).toBe('success');
+    editor.commitTransaction();
+
+    expect(root.querySelector('hr')).not.toBeNull();
+    expect(root.textContent).toBe('FirstUpdated Second');
+    expect(editor.history.getUndoCount()).toBe(1);
+    expect(editor.undo()).toBe(true);
+    expect(root.innerHTML).toBe(originalHTML);
+    expect(editor.redo()).toBe(true);
+    expect(root.querySelector('hr')).not.toBeNull();
+    expect(root.textContent).toBe('FirstUpdated Second');
+    expect(firstParagraph.textContent).toBe('First');
+  });
+
   it('replaces a selected range as one undoable edit', () => {
     const root = document.createElement('div');
     root.textContent = 'Hello';

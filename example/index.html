@@ -5,13 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#f7f8fa" />
     <meta name="description" content="Interactive browser demo for the TypeScript DOM Editing Engine." />
+    <link rel="stylesheet" href="https://unpkg.com/lucide-static@latest/font/lucide.css">
     <title>Document Editor — Engine Demo</title>
   </head>
   <body>
     <div class="app-shell">
       <header class="topbar">
         <a class="brand" href="#" aria-label="Document Editor home">
-          <span class="brand-mark">D</span>
+          <span class="brand-mark"><i class="icon icon-file-pen"></i></span>
           <span>Document Editor</span>
           <span class="brand-tag">ENGINE DEMO</span>
         </a>
@@ -38,38 +39,35 @@
 
           <div class="toolbar" role="toolbar" aria-label="Document actions">
             <div class="toolbar-group">
-              <button class="tool-button" id="undo-button" type="button" title="Undo (Ctrl/⌘ + Z)" aria-label="Undo">↶ <span>Undo</span></button>
-              <button class="tool-button" id="redo-button" type="button" title="Redo (Ctrl/⌘ + Shift + Z)" aria-label="Redo">↷ <span>Redo</span></button>
+              <button class="tool-button" id="undo-button" type="button" title="Undo (Ctrl/⌘ + Z)" aria-label="Undo"><i class="icon icon-undo-2"></i> <span>Undo</span></button>
+              <button class="tool-button" id="redo-button" type="button" title="Redo (Ctrl/⌘ + Shift + Z)" aria-label="Redo"><i class="icon icon-redo-2"></i> <span>Redo</span></button>
             </div>
             <span class="toolbar-divider" aria-hidden="true"></span>
             <div class="toolbar-group">
-              <button class="tool-button" id="insert-callout-button" type="button" title="Insert a sample block">＋ <span>Insert callout</span></button>
-              <button class="tool-button" id="insert-emoji-button" type="button" title="Insert a multi-code-unit character">☺ <span>Insert emoji</span></button>
+              <button class="tool-button" id="insert-callout-button" type="button" title="Insert a sample block"><i class="icon icon-plus"></i> <span>Insert callout</span></button>
+              <button class="tool-button" id="insert-emoji-button" type="button" title="Insert a multi-code-unit character"><i class="icon icon-face-slightly-smiling-plus"></i> <span>Insert emoji</span></button>
+            </div>
+            <span class="toolbar-divider" aria-hidden="true"></span>
+            <div class="toolbar-group">
+              <button class="tool-button" id="multi-cursor-button" type="button" aria-pressed="false" title="Command-click (Mac) or Control-click (Windows/Linux) to add another cursor"><i class="icon icon-plus"></i> <span>Add cursors</span></button>
+              <button class="tool-button" id="clear-cursors-button" type="button" title="Remove secondary cursors"><i class="icon icon-x"></i> <span>Clear cursors</span></button>
             </div>
             <div class="toolbar-spacer"></div>
             <button class="tool-button danger-button" id="reset-button" type="button" title="Restore the sample document">Reset</button>
           </div>
 
-          <div
-            id="editor"
-            class="document-surface"
-            contenteditable="true"
-            role="textbox"
-            aria-label="Document contents"
-            aria-multiline="true"
-            spellcheck="true"
-          ></div>
+          <div id="editor" class="document-surface" contenteditable="true" role="textbox" aria-label="Document contents" aria-multiline="true" spellcheck="true" ></div>
 
           <footer class="editor-footer">
             <span id="status-message" role="status" aria-live="polite">Ready · Changes are kept in this page session</span>
-            <span class="keyboard-hint">Tip: select text and press Backspace</span>
+            <span class="keyboard-hint">Tip: type <code>- </code> for a list · Alt-click to add cursors</span>
           </footer>
         </section>
 
         <section class="capabilities" aria-label="Demonstrated capabilities">
-          <div class="capability"><span class="capability-icon">↶</span><div><strong>Transactional history</strong><span>Undo and redo committed edits</span></div></div>
-          <div class="capability"><span class="capability-icon">⌁</span><div><strong>Structural insertion</strong><span>Insert text, nodes, and sanitized HTML</span></div></div>
-          <div class="capability"><span class="capability-icon">⌘</span><div><strong>Position tracking</strong><span>Keep caret and selection in sync</span></div></div>
+          <div class="capability"><span class="capability-icon"><i class="icon icon-undo"></i></span><div><strong>Transactional history</strong><span>Undo and redo committed edits</span></div></div>
+          <div class="capability"><span class="capability-icon"><i class="icon icon-zap"></i></span><div><strong>Structural insertion</strong><span>Insert text, nodes, and sanitized HTML</span></div></div>
+          <div class="capability"><span class="capability-icon"><i class="icon icon-command"></i></span><div><strong>Position tracking</strong><span>Keep caret and selection in sync</span></div></div>
         </section>
 
         <p class="footnote">This is an integration playground, not a production-ready rich-text UI. Formatting controls will be introduced in Phase 6.</p>

@@ -291,3 +291,22 @@ it('rejects duplicate cursor IDs inside saved snapshots', () => {
 
   expect(editor.root.innerHTML).toBe(originalHTML);
 });
+
+it('restores simulated cursor selections with their anchor and focus', () => {
+  const editor = createEditorContext();
+  const text = editor.root.querySelector('p')!.firstChild!;
+  const cursorId = editor.cursors.add({ node: text, offset: 4 }, { node: text, offset: 1 });
+
+  const snapshot = captureEditorState(editor.context);
+  editor.cursors.setSelectionAnchor(cursorId, null);
+  editor.root.innerHTML = '<p>Changed</p>';
+
+  restoreEditorState(editor.context, snapshot);
+
+  const [restored] = editor.cursors.getAll();
+  expect(restored.id).toBe(cursorId);
+  expect(restored.position.offset).toBe(4);
+  expect(restored.selectionAnchor?.offset).toBe(1);
+  expect(restored.position.node.textContent).toBe('Hello');
+  expect(restored.selectionAnchor?.node.textContent).toBe('Hello');
+});
